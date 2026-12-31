@@ -19,7 +19,7 @@
 #setup, #cam, #picker, #lamps, :is(#solar, #water), #energy, #tariff, :is(#climate, #appliance, #tesla, #gadget, #bambu) { border: 0; background: var(--thick); box-shadow: var(--float); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); }
 
 /* Labels in het huis: geen vervaging, want ze bewegen mee met elk beeld */
-.tag { border: 0; background: rgba(27, 28, 31, .86); box-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--edge), 0 6px 14px -8px var(--shade); }
+.tag:not(.joined), .frame { border: 0; background: rgba(27, 28, 31, .86); box-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--edge), 0 6px 14px -8px var(--shade); }
 .lamp::before, .cam::before { border: 0; background: rgba(27, 28, 31, .84); box-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--edge), 0 4px 10px -5px var(--shade); }
 .lamp.on::before { background: var(--amber); box-shadow: var(--solid); } .cam.ring::before { background: #ff9b7d; box-shadow: var(--solid); }
 .demo, .toast { box-shadow: var(--solid); } .demo[data-link=ok], .demo[data-link=bezig] { border: 0; background: rgba(27, 28, 31, .86); box-shadow: var(--pane); }
@@ -51,4 +51,4 @@ input[type=range]::-webkit-slider-thumb { background: #f7f3ec; box-shadow: inset
 .bar { box-shadow: var(--well); } .bar i { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4); }
 
 /* Wie op het apparaat "Verminder transparantie" aan heeft, krijgt dichte panelen */
-@media (prefers-reduced-transparency: reduce) { :root { --glass: #222326; --thick: #1f2023; } .panel, .room, .tag, .lamp:not(.on)::before { background: #222326; } .floors, .panel, .scenes, .cards article, dialog { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; } }
+@media (prefers-reduced-transparency: reduce) { :root { --glass: #222326; --thick: #1f2023; } .panel, .room, .tag:not(.joined), .frame, .lamp:not(.on)::before { background: #222326; } .floors, .panel, .scenes, .cards article, dialog { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; } }

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildHouse } from './house.js';
-import { FLOOR_Y, W, ROOMS } from './plan.js';
+import { FLOOR_Y, W, ROOMS, DOORS } from './plan.js';
 import { HouseControls } from './controls.js';
 import { sunAt, makeSky, makeRain } from './sky.js';
-import { entities, isOn, subscribe, charger, chargingCar } from './store.js';
+import { entities, isOn, subscribe, charger, chargingCar, linkOf } from './store.js';
+import { makeDownlights } from './downlights.js';
 import { makeUI } from './ui.js';
 import { start } from './ha.js';
 import { checkUpdate } from './update.js';
@@ -49,6 +50,8 @@ const outdoor = ['light.voordeur', 'light.achtertuin'].flatMap((id) => house.lam
   const l = new THREE.PointLight('#ffcf9e', 0, 5, 1.6); l.position.copy(at); l.userData.id = id; house.root.add(l); return l;
 });
 
+const down = makeDownlights(house.root), downs = Object.entries(house.lamps).filter(([, l]) => l.at); // inbouwspots in woonkamer en keuken
+
 // Kastlampjes: klein licht zonder schaduw, alleen op de verdieping die je bekijkt.
 const cabinets = Object.entries(house.lamps).filter(([, l]) => l.pucks).map(([id, l]) => {
   const p = new THREE.PointLight('#ffcf9e', 0, 2.4, 1.6); p.position.copy(l.pos); p.userData.id = id; house.root.add(p); return p;
@@ -58,7 +61,7 @@ const cabinets = Object.entries(house.lamps).filter(([, l]) => l.pucks).map(([id
 const gleams = Object.values(house.lamps).some((l) => l.gleam) ? [0, 1, 2].map(() => { const p = new THREE.PointLight('#ffbf7a', 0, 3, 1.4); p.name = 'boomgloed'; house.root.add(p); return p; }) : [];
 
 // Buiten zie je de lampen binnen alleen als gloed in de ramen. Ze daar niet meerekenen scheelt de helft van het werk per beeldpunt.
-const inside = [...pool, ...cabinets, ...gleams], lit = (on) => { for (const l of inside) l.visible = on; };
+const inside = [...pool, down.light, ...cabinets, ...gleams], lit = (on) => { for (const l of inside) l.visible = on; };
 
 const state = { mode: 'buiten', hour: null, weather: null, party: null }; // party: Halloween zelf aan- of uitgezet, null = vanzelf
 let dirty = 3;
@@ -68,9 +71,9 @@ const controls = new HouseControls(camera, canvas, document.getElementById('labe
 // --- camerastanden, aangepast aan staand of liggend scherm
 function viewFor(mode) {
   const portrait = innerWidth < innerHeight;
-  if (mode === 'buiten') return { theta: 0.42, phi: 1.27, r: portrait ? 45 : 36, x: portrait ? -1 : -0.6, y: portrait ? 2.6 : 2.7, z: 2 };
+  if (mode === 'buiten') return { theta: 0.42, phi: 1.27, r: portrait ? 45 : 36, x: portrait ? -1 : -0.6, y: portrait ? 3.6 : 2.7, z: 2 };
   const long = mode === 0;
-  return { theta: portrait ? 0.24 : 0.62, phi: portrait ? 0.62 : 0.72, r: portrait ? (long ? 40 : 35) : long ? 25.5 : 21.5, x: 0, y: FLOOR_Y[mode] - 0.4, z: long ? -0.6 : mode === 1 ? 0.3 : 1.9 };
+  return { theta: portrait ? 0.24 : 0.62, phi: portrait ? 0.62 : 0.72, r: portrait ? (long ? 40 : 35) : long ? 25.5 : 21.5, x: portrait ? [-0.9, 0, 0.7][mode] : 0, y: FLOOR_Y[mode] - 0.4, z: long ? -0.6 : mode === 1 ? (portrait ? -0.2 : 0.3) : 1.9 }; // op een telefoon zo dat de labels aan de zijkant heel in beeld staan
 }
 
 function setMode(mode) {
@@ -83,9 +86,10 @@ function setMode(mode) {
   house.roofLow.forEach((g, i) => { if (g) g.visible = !out && i === f; });
   house.extRoof.visible = house.upDecor.visible = f > 0;
   house.lamps['light.wolk'].group.visible = !out; // anders steekt de wolk door het dak
-  lit(!out);
-  const active = Object.entries(house.lamps).filter(([, l]) => l.f === (out ? 0 : f));
-  pool.forEach((l, i) => { l.userData.id = active[i]?.[0]; if (active[i]) { l.position.copy(active[i][1].pos); l.color.set(active[i][1].color ?? '#ffcf9e'); } l.shadow.needsUpdate = true; });
+  lit(!out); controls.limits.xMin = out ? -25 : -9;
+  const active = Object.entries(house.lamps).filter(([, l]) => l.f === (out ? 0 : f)), big = active.filter(([, l]) => !l.pucks && l.kind !== 'tree');
+  down.light.shadow.needsUpdate = true;
+  pool.forEach((l, i) => { l.userData.id = big[i]?.[0]; if (big[i]) { l.position.copy(big[i][1].pos); l.color.set(big[i][1].color ?? '#ffcf9e'); } l.shadow.needsUpdate = true; });
   const tree = active.find(([, l]) => !out && l.gleam);
   gleams.forEach((p, i) => {
     p.userData.id = tree?.[0]; if (!tree) return;
@@ -123,8 +127,29 @@ function animateWalls(dt) {
   return busy;
 }
 
+// --- deuren volgen hun sensor: dicht = dicht, open = op een kier. Geeft een gekoppelde sensor niets door, dan blijft de deur staan zoals hij stond.
+const swing = (d) => { d.hinge.rotation.y = d.ajar * (1 - THREE.MathUtils.smoothstep(d.shut, 0, 1)); if (d.shade) d.shade.rotation.y = d.hinge.rotation.y; };
+function updateDoors() {
+  for (const [id, { door }] of Object.entries(DOORS)) {
+    const d = house.doors[door], s = entities[id]?.state;
+    if (s === 'off') d.goal = 1; else if (s === 'on' || !linkOf(id)) d.goal = 0;
+    if (d.f !== state.mode && d.shut !== d.goal) { d.shut = d.goal; swing(d); } // niet in beeld: meteen goed zetten
+  }
+}
+function animateDoors(dt) {
+  let busy = false;
+  for (const d of Object.values(house.doors)) {
+    if (d.shut === d.goal) continue;
+    d.shut = d.goal > d.shut ? Math.min(d.goal, d.shut + dt / 1.1) : Math.max(d.goal, d.shut - dt / 1.1); swing(d); busy = true;
+    if (d.shade) for (const l of pool) if (l.userData.id === 'light.trapkast' && l.intensity) l.shadow.needsUpdate = true; // de lichtbaan op de vloer beweegt mee met de deur
+    if (d.shut === d.goal) { sun.shadow.needsUpdate = true; for (const l of pool) l.shadow.needsUpdate = true; } // schaduwen één keer aan het eind, dat scheelt veel rekenwerk
+  }
+  return busy;
+}
+
 // --- lampen volgen de status
 let daylight = 1;
+const BLUE = new THREE.Color('#5fa0b0'); // zo kaatst de blauwe muur warm licht terug
 function updateLights() {
   const level = (id) => (isOn(id) ? 0.15 + 0.85 * (entities[id].attributes.brightness ?? 255) / 255 : 0);
   const boost = 1 - daylight * 0.45;
@@ -136,7 +161,7 @@ function updateLights() {
     color.setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
     return Math.min(1, 0.6 / (0.3 + 1.2 * (0.21 * color.r + 0.72 * color.g + 0.07 * color.b)));
   };
-  for (const l of [...pool, ...outdoor, ...cabinets]) { const id = l.userData.id; if (id) l.intensity *= tint(l.color, id, house.lamps[id].color ?? '#ffcf9e'); }
+  for (const l of [...pool, ...outdoor, ...cabinets]) { const id = l.userData.id; if (id) l.intensity *= tint(l.color, id, house.lamps[id].color ?? house.lamps[id].tone ?? '#ffcf9e'); }
   gleams.forEach((p, i) => { const id = p.userData.id, l = house.lamps[id]; p.intensity = id ? level(id) * l.gleam.power * boost * tint(p.color, id, l.leds?.[i % l.leds.length] ?? '#ffbf7a') : 0; });
   for (const [id, l] of Object.entries(house.lamps)) {
     if (l.bulbs) { for (const m of l.bulbs) m.emissiveIntensity = level(id) * 2; continue; }
@@ -150,6 +175,8 @@ function updateLights() {
     }
     if (l.glow) { const own = tint(l.glow.emissive, id, '#ff5a2a'); l.glow.emissiveIntensity = level(id) * 1.6 * own; }
   }
+  down.set(state.mode === 0 ? downs.map(([id, l]) => { const color = new THREE.Color(), k = tint(color, id, '#ffd3a0'); return { at: l.at, level: level(id) * k, color }; }) : [], 11 - daylight * 5);
+  for (const [id, l] of downs) { const k = level(id) * tint(l.cone, id, '#ffcf9e'); l.cone.multiplyScalar(k * (0.34 - daylight * 0.2)); if (l.wash) { tint(l.wash.color, id, '#ffcf9e'); l.wash.color.multiplyScalar(k * (0.9 - daylight * 0.4)).multiply(BLUE); } }
   for (const [room, mat] of Object.entries(house.glassByRoom)) {
     const v = Math.max(0, ...Object.entries(house.lamps).filter(([, l]) => l.room === room && !l.plug && !l.pucks).map(([id]) => level(id)));
     const out = state.mode === 'buiten';
@@ -159,6 +186,7 @@ function updateLights() {
   house.charger.led.emissiveIntensity = charger()?.busy ? 1.6 : 0; house.charger.handle.visible = !charger()?.busy;
   house.charger.night(1 - THREE.MathUtils.smoothstep(daylight, 0.3, 0.8)); // buurt- en kerstverlichting gaat aan in de schemering
   house.charger.string(isOn('light.achtertuin'), daylight); // de lichtslinger gaat mee met de buitenlampen achter
+  house.charger.spots(level(entities['light.tuinspots'] ? 'light.tuinspots' : 'light.achtertuin'), daylight); // nog niet gekoppeld: dan gaan ze mee met de buitenlampen achter
   zones.visible = ['run', 'pause', 'actionrequired'].includes(entities['sensor.kookplaat']?.state);
   for (const [car, cable] of Object.entries(house.charger.cables)) { const on = !!charger()?.busy && chargingCar() === car; if (cable.visible !== on) { cable.visible = on; sun.shadow.needsUpdate = true; } }
   for (const [id, mesh] of Object.entries(house.covers)) mesh.scale.y = Math.max(0.03, 1 - (entities[id]?.attributes.current_position ?? 100) / 100);
@@ -210,7 +238,7 @@ const ui = makeUI({
   partyOn: () => state.party ?? isHalloween(),
 });
 let skyNow = null;
-subscribe(() => { const w = `${entities['weather.thuis']?.state} ${snowAhead().white} ${freezing()}`; if (w !== skyNow) { skyNow = w; updateSky(); } else updateLights(); ui.render(); });
+subscribe(() => { const w = `${entities['weather.thuis']?.state} ${snowAhead().white} ${freezing()}`; if (w !== skyNow) { skyNow = w; updateSky(); } else updateLights(); updateDoors(); ui.render(); });
 
 // --- scherpte: kan het apparaat de beweging niet bijhouden, dan tekenen we die minder scherp. Staat het beeld stil, dan weer op volle scherpte.
 const pace = { scale: 1, now: 1, gaps: [] };
@@ -258,7 +286,7 @@ function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   const moving = controls.update(dt);
   if (moving) updateWalls();
-  const walls = animateWalls(dt);
+  const walls = [animateWalls(dt), animateDoors(dt)].some(Boolean);
   const wet = (fall.rain.visible || fall.snow.visible) && (fall.group.visible = state.mode === 'buiten');
   if (wet) fall.time.value = t / 1000;
   const out = state.mode === 'buiten', live = [wild.alive(out), mist.alive(out), party.alive(out), wet].some(Boolean);

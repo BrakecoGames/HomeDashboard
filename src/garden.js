@@ -1,11 +1,12 @@
 // De tuin van foto's: terras, kunstgras, schuur, loungehoek, sloot en het veld erachter. Voorkant: voortuin, laadpaal, auto's en straat.
 import * as THREE from 'three';
-import { rnd } from './textures.js';
-import { CHARGER } from './plan.js';
+import { rnd, rnd as shared } from './textures.js';
+import { BAY, CHARGER, TESLA } from './plan.js';
 import { loadModelY, loadRaval, modelY, raval } from './cars.js';
 import { surroundings } from './street.js';
 import { nightLights } from './nightlights.js';
 import { garland } from './garland.js';
+import { gardenSpots } from './spots.js';
 import { SUMMER } from './season.js';
 import { summerGarden } from './summer.js';
 import { neighbourGarden } from './neighbourgarden.js';
@@ -46,6 +47,13 @@ export function garden(g, next, M, box) {
     m.castShadow = false; return m;
   };
 
+  // Strook gras tussen parkeervakken, iets hoger dan de stenen, met een stoeprand links, rechts en langs de straat.
+  const verge = (x0, x1, to = g) => {
+    pave(M.grass, x0, -12.3, x1, -6.5, -0.105, to);
+    const curb = (a, b, c, d) => { box(to, M.concrete, b - a, 0.2, d - c, (a + b) / 2, -0.28, (c + d) / 2); };
+    curb(x0, x0 + 0.12, -12.18, -7.25); curb(x1 - 0.12, x1, -12.18, -7.25); curb(x0, x1, -12.42, -12.18);
+  };
+
   // --- grond met de sloot erin uitgespaard
   const D0 = 25.1, D1 = 28.3, shape = new THREE.Shape().absarc(0, 0, 90, 0, Math.PI * 2), hole = new THREE.Path();
   hole.moveTo(-70, D0); hole.lineTo(-70, D1); hole.lineTo(70, D1); hole.lineTo(70, D0); shape.holes.push(hole);
@@ -77,7 +85,7 @@ export function garden(g, next, M, box) {
   };
   // --- voortuin: bestrating tussen hagen, klimrek, containers en de laadpaal
   pave(M.flag, 0.1, -4.75, 5.6, -0.35); pave(M.paving, -22, -6.5, 28, -4.75);
-  const winter = (x0, d0, x1, d1, h, w = 0.6, to = g) => { // haag met groen en geel winterblad
+  const winter = (x0, d0, x1, d1, h, w = 0.6, to = g, rnd = shared) => { // haag met groen en geel winterblad
     const len = Math.hypot(x1 - x0, d1 - d0), along = x1 - x0 > Math.abs(d1 - d0), n = Math.max(1, Math.round(len / 0.65));
     for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; bush(x0 + (x1 - x0) * t, d0 + (d1 - d0) * t, along ? len / n + 0.06 : w, h, along ? w : len / n + 0.06, M.twig, to); }
     for (const [mat, k] of [[M.hedge, 55], [M.leafGold, 40]]) many(new THREE.TetrahedronGeometry(0.042), mat, Math.round(len * k * (h + 0.35)), (o) => {
@@ -86,7 +94,7 @@ export function garden(g, next, M, box) {
     }, to);
   };
   winter(-0.12, -4.1, -0.12, -0.6, 0.95); winter(5.85, -4.1, 5.85, -0.6, 0.95); // opzij
-  winter(-0.4, -4.4, 1.45, -4.4, 0.95); winter(2.75, -4.4, 9.7, -4.4, 0.95); winter(10.9, -4.4, 11.6, -4.4, 0.95); winter(-6, -4.4, -1.7, -4.4, 0.95); winter(-6.3, -6.95, 6, -6.95, 0.8);
+  winter(-0.4, -4.4, 1.45, -4.4, 0.95); winter(2.75, -4.4, 9.7, -4.4, 0.95); winter(10.9, -4.4, 11.6, -4.4, 0.95); winter(-6, -4.4, -1.7, -4.4, 0.95); winter(-7.2, -6.95, 5.1, -6.95, 0.8);
   for (const k of [-1, 1]) many(new THREE.BoxGeometry(0.02, 1.15, 0.012), M.concrete, 5, (o, i) => { o.position.set(2.42 + i * 0.1, 0.75, 0.42 + k * 0.006); o.rotation.z = k * 0.42; });
   shrub(2.62, -0.52, 0.55, 1.25, 0.25, M.dry, -0.1); shrub(2.62, -0.65, 1.0, 0.42, 0.5, M.silver, -0.12);
   ['rest', 'gft', 'pmd'].forEach((kind, i) => bin(g, M, kind, 5.15, -0.12, -0.85 - i * 0.68, -Math.PI / 2)); // containers
@@ -96,20 +104,21 @@ export function garden(g, next, M, box) {
   for (let i = 0; i < 3; i++) add(new THREE.TorusGeometry(0.15 - i * 0.012, 0.014, 8, 32), M.black, cx, 0.5 - i * 0.02, cd + 0.085 + i * 0.022);
 
   // --- parkeervakken met de twee auto's, straat en lantaarn
-  pave(M.bay, -6.6, -12.3, 5.8, -7.25); pave(M.street, -40, -17.6, 46, -12.3);
-  many(new THREE.BoxGeometry(0.1, 0.01, 0.22), M.cap, 6 * 10, (o, i) => { o.position.set(-6.5 + (i % 6) * 2.45, -0.115, 7.55 + Math.floor(i / 6) * 0.48); }, g, false);
-  const cupra = new THREE.Group(), tesla = new THREE.Group(); cupra.name = 'cupra'; cupra.position.set(-2.82, -0.12, 9.75); tesla.position.set(-0.38, -0.12, 9.95); g.add(cupra, tesla);
+  // Vier vakken, met rechts ervan een brede strook gras tot het volgende blok: naar foto's.
+  pave(M.bay, BAY.x0, -12.3, BAY.x1, -7.25); verge(BAY.x1, 8.9); pave(M.street, -40, -17.6, 46, -12.3);
+  many(new THREE.BoxGeometry(0.1, 0.01, 0.22), M.cap, 3 * 10, (o, i) => { o.position.set(BAY.x0 + (i % 3 + 1) * BAY.w, -0.115, 7.55 + Math.floor(i / 3) * 0.48); }, g, false);
+  const cupra = new THREE.Group(), tesla = new THREE.Group(); cupra.name = 'cupra'; cupra.position.set(-2.175, -0.12, 9.75); tesla.position.set(TESLA.x, -0.12, -TESLA.d); g.add(cupra, tesla);
   // Laadkabels: van de lader over de haag, de stoep en de tweede haag naar de laadklep. Alleen zichtbaar tijdens het laden.
   const cable = (end, out, via) => { // end = laadklep, out = richting de auto uit
-    const c = new THREE.Group(), v = (x, y, z) => new THREE.Vector3(x, y, z), z = -cd, x1 = 1.12;
-    const pts = [v(cx, 0.63, z - 0.1), v(cx, 0.5, z - 0.17), v(cx + 0.1, 0.42, z - 0.24), v(cx + 0.17, 0.55, z - 0.14), v(cx + 0.14, 0.76, z + 0.04), v(cx + 0.06, 0.8, z + 0.18), v(x1, 0.795, 4.4), v(x1, 0.78, 4.66), v(x1, 0.55, 4.82), v(x1, 0.05, 4.87), v(x1, -0.092, 5.0), v(x1 - 0.05, -0.095, 5.5), v(x1 - 0.02, -0.095, 6.1), v(x1, -0.09, 6.48), v(x1, 0.05, 6.59), v(x1, 0.45, 6.61), v(x1, 0.63, 6.74), v(x1, 0.645, 6.95), v(x1, 0.625, 7.18), v(x1, 0.42, 7.31), v(x1, 0.02, 7.34), v(x1, -0.09, 7.46), ...via.map((p) => v(...p)), end.clone().addScaledVector(out, 0.2).add(v(0, -0.12, 0)), end.clone().addScaledVector(out, 0.13), end.clone().addScaledVector(out, 0.07)];
+    const c = new THREE.Group(), v = (x, y, z) => new THREE.Vector3(x, y, z), z = -cd, x1 = 1.12, x2 = 1.4;
+    const pts = [v(cx, 0.63, z - 0.1), v(cx, 0.5, z - 0.17), v(cx + 0.1, 0.42, z - 0.24), v(cx + 0.17, 0.55, z - 0.14), v(cx + 0.14, 0.76, z + 0.04), v(cx + 0.06, 0.8, z + 0.18), v(x1, 0.795, 4.4), v(x1, 0.78, 4.66), v(x1, 0.55, 4.82), v(x1, 0.05, 4.87), v(x1, -0.092, 5.0), v(x1 + 0.1, -0.095, 5.5), v(x2 - 0.1, -0.095, 6.1), v(x2, -0.09, 6.48), v(x2, 0.05, 6.59), v(x2, 0.45, 6.61), v(x2, 0.63, 6.74), v(x2, 0.645, 6.95), v(x2, 0.625, 7.18), v(x2, 0.42, 7.31), v(x2, 0.02, 7.34), v(x2 - 0.03, -0.05, 7.46), ...via.map((p) => v(...p)), end.clone().addScaledVector(out, 0.2).add(v(0, -0.12, 0)), end.clone().addScaledVector(out, 0.13), end.clone().addScaledVector(out, 0.07)];
     const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 260, 0.018, 8), M.black); tube.castShadow = tube.receiveShadow = true; c.add(tube);
     const plug = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.16, 14), M.dark); plug.position.copy(end).addScaledVector(out, 0.05); plug.quaternion.setFromUnitVectors(v(0, 1, 0), out); plug.castShadow = true; c.add(plug);
     c.visible = false; g.add(c); return c;
   };
   const cables = {
-    tesla: cable(new THREE.Vector3(0.5, 0.83, 7.97), new THREE.Vector3(1, 0, 0), [[1.02, -0.095, 7.75], [0.95, -0.08, 8.0], [0.86, 0.15, 8.06]]), // linksachter, bij het achterlicht
-    cupra: cable(new THREE.Vector3(-3.7, 0.75, 11.05), new THREE.Vector3(-1, 0, 0), [[0.7, -0.095, 7.56], [-1, -0.095, 7.52], [-3.2, -0.095, 7.52], [-3.95, -0.095, 7.85], [-4.02, -0.095, 9.2], [-4.02, -0.09, 10.75], [-3.98, 0.15, 11.0]]),
+    tesla: cable(new THREE.Vector3(1.155, 0.83, 7.97), new THREE.Vector3(1, 0, 0), [[1.43, -0.06, 7.75], [1.45, 0.0, 7.95], [1.44, 0.2, 8.03]]), // linksachter, bij het achterlicht
+    cupra: cable(new THREE.Vector3(-3.055, 0.75, 11.05), new THREE.Vector3(-1, 0, 0), [[1.1, -0.095, 7.54], [-0.4, -0.095, 7.5], [-2.55, -0.095, 7.52], [-3.3, -0.095, 7.85], [-3.36, -0.095, 9.2], [-3.36, -0.09, 10.75], [-3.33, 0.15, 11.0]]),
   };
   const ready = loadModelY(M, { name: 'DEMO 1' }).catch((err) => { console.warn(err); return modelY(M); }).then((c) => { tesla.add(c); });
   // Witte Tesla op het tweede vak van het rechter parkeerblok, alleen te zien in de stand Buiten.
@@ -161,12 +170,12 @@ export function garden(g, next, M, box) {
 
   // De paal van de pergola waar de lichtslinger aan hangt, staat er altijd.
   box(g, M.pergola, 0.13, 2.5, 0.13, 6.2, -0.2, 19.2);
-  const string = garland(g, M, { left: { x: L, d0: 11.0, s: 7.55 / 4, n: 4, top: 1.65 }, right: { x: R, d0: 11.0, s: 7.7 / 4, n: 4, top: 1.65 } });
+  const fences = { left: { x: L, d0: 11.0, s: 7.55 / 4, n: 4, top: 1.65 }, right: { x: R, d0: 11.0, s: 7.7 / 4, n: 4, top: 1.65 } }, string = garland(g, M, fences), spots = gardenSpots(g, M, fences);
 
   // --- tuinen van de buren, allebei naar foto's: rechts en links op de hoek
   neighbourGarden(next, M, box, { add, many, pave });
   cornerGarden(next, M, box, { add, many, pave });
-  surroundings(next, M, box, { add, many, pave, winter, bush, shrub });
+  surroundings(next, M, box, { add, many, pave, verge, winter, bush, shrub });
   next.add(ferry);
-  return { led, handle, night: nightLights(next, M), string, cables, ready: both };
+  return { led, handle, night: nightLights(next, M), string, spots, cables, ready: both };
 }

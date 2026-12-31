@@ -32,13 +32,13 @@ export const WALLS = [
   { f: 0, axis: 'd', at: 5.775, t: 0.15, from: 0, to: 10.53, side: 'right', mount: 'right', open: [] },
   // Muur met de airco: blijft hoog als je vanaf de tuinkant kijkt.
   { f: 0, axis: 'x', at: 5.15, t: 0.1, from: 0, to: 1.35, mount: 'closet', tallFrom: 'back', open: [] },
-  { f: 0, axis: 'd', at: 1.3, t: 0.1, from: 3.35, to: 5.1, open: [door(4.18, 5.0, 2.1, { out: true })] },
+  { f: 0, axis: 'd', at: 1.3, t: 0.1, from: 3.35, to: 5.1, open: [door(4.18, 5.0, 2.1, { out: true, far: true, id: 'trapkast' })] },
   { f: 0, axis: 'x', at: 3.85, t: 0.08, from: 0, to: 0.95, open: [] },
   { f: 0, axis: 'x', at: 2.27, t: 0.08, from: 0, to: 1.01, skins: ['plaster', 'wallTile'], open: [] },
-  { f: 0, axis: 'd', at: 0.97, t: 0.08, from: 0.92, to: 2.23, skins: ['plaster', 'wallTile'], open: [door(1.05, 1.9, 2.1, { out: true })] },
+  { f: 0, axis: 'd', at: 0.97, t: 0.08, from: 0.92, to: 2.23, skins: ['plaster', 'wallTile'], open: [door(1.05, 1.9, 2.1, { out: true, id: 'wc' })] },
   { f: 0, axis: 'x', at: 0.92, t: 0.08, from: 0, to: 1.01, skins: ['wallTile', 'plaster'], open: [] },
-  { f: 0, axis: 'd', at: 0.82, t: 0.06, from: 0, to: 0.88, open: [door(0.06, 0.82, 2.1, { out: true })] },
-  { f: 0, axis: 'x', at: 3.4, t: 0.1, from: 1.3, to: 3.06, open: [door(1.42, 2.32)] },
+  { f: 0, axis: 'd', at: 0.82, t: 0.06, from: 0, to: 0.88, open: [door(0.06, 0.82, 2.1, { out: true, id: 'meterkast' })] },
+  { f: 0, axis: 'x', at: 3.4, t: 0.1, from: 1.3, to: 3.06, open: [door(1.42, 2.32, 2.1, { id: 'woonkamer' })] },
   { f: 0, axis: 'd', at: 2.42, t: 0.1, from: 0, to: 3.35, skins: ['plaster', 'wallpaper'], open: [] },
   // ---- 1e verdieping (per kamer een eigen wandafwerking)
   { f: 1, axis: 'x', at: -0.175, t: 0.35, from: -0.15, to: 2.68, roof: true, side: 'front', inner: 'bigTile', open: [
@@ -52,14 +52,14 @@ export const WALLS = [
   { f: 1, axis: 'd', at: 5.775, t: 0.15, from: 0, to: 3.17, roof: true, side: 'right', inner: 'mural', open: [] },
   { f: 1, axis: 'd', at: 5.775, t: 0.15, from: 3.17, to: 5.25, roof: true, side: 'right', open: [] },
   { f: 1, axis: 'd', at: 5.775, t: 0.15, from: 5.25, to: 8.5, roof: true, side: 'right', inner: 'rosettes', open: [] },
-  { f: 1, axis: 'x', at: 5.25, t: 0.1, from: 0, to: 2.35, roof: true, skins: ['beige', 'plaster'], open: [door(1.32, 2.3)] },
+  { f: 1, axis: 'x', at: 5.25, t: 0.1, from: 0, to: 2.35, roof: true, skins: ['beige', 'plaster'], open: [door(1.32, 2.3, 2.1, { id: 'slaapkamer1' })] },
   { f: 1, axis: 'x', at: 5.25, t: 0.1, from: 2.35, to: 3.7, roof: true, skins: ['beige', 'plaster'], mount: 'art1', tallFrom: 'back', open: [] },
   { f: 1, axis: 'x', at: 5.25, t: 0.1, from: 4.71, to: 5.7, roof: true, skins: ['beige', 'plaster'], open: [] },
   { f: 1, axis: 'd', at: 2.68, t: 0.1, from: 0, to: 1.95, roof: true, skins: ['plaster', 'bigTile'], open: [] },
-  { f: 1, axis: 'd', at: 2.68, t: 0.1, from: 1.95, to: 5.2, roof: true, skins: ['plaster', 'fans'], open: [door(2.16, 3.08)] },
+  { f: 1, axis: 'd', at: 2.68, t: 0.1, from: 1.95, to: 5.2, roof: true, skins: ['plaster', 'fans'], open: [door(2.16, 3.08, 2.1, { id: 'slaapkamer2' })] },
   { f: 1, axis: 'x', at: 3.17, t: 0.1, from: 2.73, to: 5.7, roof: true, open: [] },
   { f: 1, axis: 'x', at: 2.25, t: 0.1, from: 0, to: 1.35, roof: true, skins: ['plaster', 'bigTile'], open: [] },
-  { f: 1, axis: 'x', at: 1.95, t: 0.1, from: 1.25, to: 2.63, roof: true, skins: ['plaster', 'bigTile'], open: [door(1.42, 2.32)] },
+  { f: 1, axis: 'x', at: 1.95, t: 0.1, from: 1.25, to: 2.63, roof: true, skins: ['plaster', 'bigTile'], open: [door(1.42, 2.32, 2.1, { id: 'badkamer' })] },
   { f: 1, axis: 'd', at: 1.3, t: 0.1, from: 1.95, to: 2.3, roof: true, skins: ['plaster', 'bigTile'], open: [] },
   // ---- zolder
   { f: 2, axis: 'x', at: -0.175, t: 0.35, from: -0.15, to: 5.85, side: 'front', mount: 'f2', roof: true, open: [
@@ -68,7 +68,7 @@ export const WALLS = [
   { f: 2, axis: 'd', at: -0.075, t: 0.15, from: 0, to: 5.9, side: 'left', mount: 'l2', roof: true, open: [] },
   { f: 2, axis: 'd', at: 5.775, t: 0.15, from: 0, to: 5.9, side: 'right', mount: 'r2', roof: true, open: [] },
   { f: 2, axis: 'd', at: 1.97, t: 0.1, from: 0, to: 3.73, roof: true, skins: ['farm', 'plaster'], open: [] },
-  { f: 2, axis: 'x', at: 3.7, t: 0.1, from: 1.92, to: 3.4, roof: true, open: [door(2.32, 3.28)] },
+  { f: 2, axis: 'x', at: 3.7, t: 0.1, from: 1.92, to: 3.4, roof: true, open: [door(2.32, 3.28, 2.1, { id: 'zolderkamer' })] },
   // Muur met de lichtpanelen: blijft hoog als je vanaf de tuinkant kijkt.
   { f: 2, axis: 'x', at: 3.7, t: 0.1, from: 3.4, to: 5.7, roof: true, mount: 'hex', tallFrom: 'back', open: [] },
 ];
@@ -101,15 +101,28 @@ export const ROOMS = {
   buiten: { name: 'Buiten', f: -1 },
 };
 
+// Binnendeuren met een plek voor een deursensor (id van de deur in WALLS). auto: een sensor die in Home Assistant zo heet, komt vanzelf mee.
+export const DOORS = {
+  'binary_sensor.deur_trapkast': { door: 'trapkast', room: 'kast', name: 'Deur trapkast', auto: 'trapkast' },
+  'binary_sensor.deur_wc': { door: 'wc', room: 'wc', name: 'Deur wc', auto: 'wc|toilet' },
+  'binary_sensor.deur_meterkast': { door: 'meterkast', room: 'hal', name: 'Deur meterkast', auto: 'meterkast' },
+  'binary_sensor.deur_woonkamer': { door: 'woonkamer', room: 'hal', name: 'Deur van hal naar woonkamer' },
+  'binary_sensor.deur_slaapkamer1': { door: 'slaapkamer1', room: 'slaapkamer1', name: 'Deur slaapkamer' },
+  'binary_sensor.deur_slaapkamer2': { door: 'slaapkamer2', room: 'slaapkamer2', name: 'Kamerdeur' },
+  'binary_sensor.deur_badkamer': { door: 'badkamer', room: 'badkamer', name: 'Deur badkamer', auto: 'badkamer' },
+  'binary_sensor.deur_zolderkamer': { door: 'zolderkamer', room: 'zolderkamer', name: 'Kamerdeur' },
+};
+
+// at = inbouwspots van één groep, [x, d] per spot, geteld op foto's (downlights.js); power is dan alleen het zachte strooilicht in de kamer.
+// tone = kleur van het licht als de lamp zelf geen kleur doorgeeft. auto = een lamp die in Home Assistant zo heet, komt vanzelf mee.
 // Lichtpunten: de plek komt van de symbolen op de bouwtekening. h = hoogte boven de vloer. tag = andere plek voor het knopje.
 export const LAMPS = {
-  'light.woonkamer': { room: 'woonkamer', name: 'Spots zithoek', x: 3.4, d: 8.2, h: 2.4, kind: 'spot', power: 12 },
+  'light.woonkamer': { room: 'woonkamer', name: 'Spots woonkamer', words: 'zithoek', x: 2.7, d: 8.1, h: 2.4, kind: 'spot', power: 4.5, at: [[0.62, 5.9], [0.62, 7.18], [0.62, 8.46], [0.62, 9.75], [2.07, 9.75], [3.52, 9.75], [4.97, 9.75]] },
   'light.eettafel': { room: 'woonkamer', name: 'Eettafel', x: 3.95, d: 5.1, h: 1.75, kind: 'wire', power: 9 },
-  'light.aanbouw': { room: 'woonkamer', name: 'Spots blauwe muur', x: 0.95, d: 7.9, h: 2.4, kind: 'spot', power: 9 },
-  'light.keuken': { room: 'keuken', name: 'Keuken', x: 4.0, d: 1.65, h: 2.35, kind: 'spot', power: 11 },
+  'light.keuken': { room: 'keuken', name: 'Keuken', x: 4.0, d: 1.65, h: 2.35, kind: 'spot', power: 3.5, at: [[3.3, 0.85], [4.55, 0.85], [3.3, 2.4], [4.55, 2.4]] },
   'light.hal': { room: 'hal', name: 'Hal', x: 1.7, d: 1.5, h: 2.4, kind: 'drum', power: 6 },
   'light.wc': { room: 'wc', name: 'Wc', x: 0.45, d: 1.55, h: 2.4, kind: 'drum', power: 3.5 },
-  'light.trapkast': { room: 'kast', name: 'Trapkast', x: 0.6, d: 4.7, h: 1.8, kind: 'spot', power: 2.5 },
+  'light.trapkast': { room: 'kast', name: 'Trapkast', x: 0.6, d: 4.7, h: 1.8, kind: 'spot', power: 17, tone: '#ffcb8c', auto: 'trapkast' },
   'light.slaapkamer': { room: 'slaapkamer1', name: 'Slaapkamer', x: 2.6, d: 6.5, h: 2.3, kind: 'bigdrum', power: 11 },
   'light.inloopkast': { room: 'inloopkast', name: 'Inloopkast', x: 4.2, d: 4.45, h: 2.3, kind: 'spot', power: 6 },
   'light.overloop': { room: 'overloop', name: 'Overloop', x: 1.95, d: 3.65, h: 2.35, kind: 'drum', power: 5 },
@@ -117,7 +130,7 @@ export const LAMPS = {
   'light.slaapkamer_2': { room: 'slaapkamer2', name: 'Kinderkamer 1', x: 4.2, d: 1.6, h: 1.8, kind: 'kids', power: 8 },
   'light.zolder': { room: 'zolder', name: 'Spots zolder', x: 1.65, d: 3.6, h: 2.45, kind: 'spot', power: 6 },
   'light.wolk': { room: 'gameroom', name: 'Wolk', x: 4.75, d: 5.0, h: 1.75, kind: 'cloud', color: '#3a2bff', power: 8 },
-  'light.lichtpanelen': { room: 'gameroom', name: 'Lichtpanelen', x: 4.45, d: 3.78, h: 1.6, kind: 'hex', color: '#0f7dff', power: 2, mount: 'hex', tag: [4.45, 3.78, 1.5] },
+  'light.lichtpanelen': { room: 'gameroom', name: 'Lichtpanelen', stack: ['bureau', 2], x: 4.45, d: 3.78, h: 1.6, kind: 'hex', color: '#0f7dff', power: 2, mount: 'hex', tag: [4.45, 3.78, 1.5] },
   'light.ledstrip': { room: 'gameroom', name: 'Ledstrip kasten', x: 3.5, d: 5.27, h: 1.4, kind: 'strip', color: '#fff0b8', power: 1.5, mount: 'b2' },
   'light.zolderkamer': { room: 'zolderkamer', name: 'Spots Kinderkamer 2', x: 3.3, d: 1.9, h: 2.6, kind: 'spot', power: 8 },
   'light.wasruimte': { room: 'zolder', name: 'Wasruimte', x: 1.78, d: 1.0, h: 1.5, kind: 'drum', power: 4.5 },
@@ -129,6 +142,8 @@ export const LAMPS = {
   'light.voordeur': { room: 'buiten', name: 'Voordeur', x: 0.72, d: -0.35, h: 1.95, kind: 'wall', power: 2.5 },
   // Twee lampen, links en rechts van de schuifpui, die samen aan en uit gaan (twin = x van de tweede).
   'light.achtertuin': { room: 'buiten', name: 'Achtertuin', x: 0.16, twin: 5.54, d: 10.875, h: 1.95, kind: 'wall', power: 2.5 },
+  // Vier grondspots op de schuttingen en de lantaarn aan de schuur, samen aan één schakelaar (src/spots.js). Het knopje hangt boven de lantaarn.
+  'light.tuinspots': { room: 'buiten', name: 'Tuinspots en schuurlamp', words: 'tuinspots', x: 2.36, d: 18.8, h: 1.82, kind: 'garden', tag: [2.36, 18.8, 2.3] },
 };
 
 // De kerstbomen horen bij het seizoen dat in de instellingen gekozen is.
@@ -150,19 +165,20 @@ export const CAMERAS = {
 
 // Stekkers die het verbruik meten: label op de plek van het apparaat. Alleen uitlezen.
 export const PLUGS = {
-  'sensor.stekker_gamepc': { room: 'gameroom', name: 'Game-pc', words: 'game pc', x: 4.33, d: 4.05, h: 1.3, total: 'sensor.stekker_gamepc_energie', quiet: true },
+  // stack: labels met dezelfde naam staan als regels in één kader onder elkaar, in deze volgorde, op de plek van de eerste.
+  'sensor.stekker_gamepc': { room: 'gameroom', name: 'Game-pc', stack: ['bureau', 1], words: 'game pc', x: 4.33, d: 4.05, h: 1.3, total: 'sensor.stekker_gamepc_energie', quiet: true },
   'sensor.stekker_printer': { room: 'zolder', name: '3D-printer', words: '3d printer', hint: true, x: 0.98, d: 1.88, h: 1.5, total: 'sensor.stekker_printer_energie', auto: 'sensor.3d_printer_' },
   'sensor.stekker_droger': { room: 'zolder', name: 'Droger', words: 'droger', x: 1.0, d: 0.36, h: 0.95, total: 'sensor.stekker_droger_energie', quiet: true },
   'sensor.stekker_ventilator': { room: 'zolder', name: 'Afzuiging', words: 'afzuiging ventilator', x: 0.4, d: 0.8, h: 1.0, total: 'sensor.stekker_ventilator_energie', quiet: true },
   // quiet: de kWh wel in de grafiek, niet op het label. De plek van deze twee in de kamer is een schatting.
-  'sensor.stekker_voeten': { room: 'gameroom', name: 'Voetenverwarmer', x: 4.9, d: 4.3, h: 0.3, total: 'sensor.stekker_voeten_energie', quiet: true, auto: 'sensor.voeten_verwarmer_' },
+  'sensor.stekker_voeten': { room: 'gameroom', name: 'Voetenverwarmer', stack: ['bureau', 3], x: 4.9, d: 4.3, h: 0.3, total: 'sensor.stekker_voeten_energie', quiet: true, auto: 'sensor.voeten_verwarmer_' },
   'sensor.stekker_vloerpomp': { room: 'kast', name: 'Vloerverwarming', x: 0.6, d: 4.9, h: 0.6, total: 'sensor.stekker_vloerpomp_energie', auto: 'sensor.trapkast_vloerverwarming_pomp_bg_', tail: '_energy_month' },
-  // In de meterkast. total: heeft ook een eigen teller in kWh. auto: begin van de namen in Home Assistant, dan hoeft er niets gekozen te worden.
-  'sensor.stekker_server': { room: 'hal', name: 'Server', words: 'server', x: 0.17, d: 0.45, h: 1.75, total: 'sensor.stekker_server_energie', auto: 'sensor.server_' },
+  // In de meterkast. total: heeft ook een eigen teller in kWh. auto: begin van de namen in Home Assistant, dan hoeft er niets gekozen te worden. temp en damp: de losse sensor die erbij ligt.
+  'sensor.stekker_server': { room: 'hal', name: 'Server', words: 'server', x: 0.17, d: 0.45, h: 1.75, total: 'sensor.stekker_server_energie', auto: 'sensor.server_', temp: 'sensor.server_temperatuur', damp: 'sensor.server_vocht' },
   // In de schuur, aan de wand naar het huis toe. De teller begint elke maand opnieuw (tail). stay: ook laten zien als de stekker er 's winters uit is.
-  'sensor.stekker_compressor': { room: 'buiten', name: 'Compressor', x: 1.7, d: 18.62, h: 1.3, total: 'sensor.stekker_compressor_energie', auto: 'sensor.tuin_compressor_', tail: '_energy_month', stay: true },
-  'sensor.stekker_filterpomp': { room: 'buiten', name: 'Zwembad filterpomp', x: 0.4, d: 18.62, h: 1.3, total: 'sensor.stekker_filterpomp_energie', auto: 'sensor.tuin_zwembad_filterpomp_', tail: '_energy_month', stay: true },
-  'sensor.stekker_warmtepomp': { room: 'buiten', name: 'Zwembad warmtepomp', x: -0.9, d: 18.62, h: 1.3, total: 'sensor.stekker_warmtepomp_energie', auto: 'sensor.tuin_zwembad_warmtepomp_', tail: '_energy_month', stay: true },
+  'sensor.stekker_compressor': { room: 'buiten', name: 'Compressor', stack: ['schuur', 1], x: 0.4, d: 18.62, h: 1.3, total: 'sensor.stekker_compressor_energie', auto: 'sensor.tuin_compressor_', tail: '_energy_month', stay: true },
+  'sensor.stekker_filterpomp': { room: 'buiten', name: 'Zwembad filterpomp', stack: ['schuur', 2], x: 0.4, d: 18.62, h: 1.3, total: 'sensor.stekker_filterpomp_energie', auto: 'sensor.tuin_zwembad_filterpomp_', tail: '_energy_month', stay: true },
+  'sensor.stekker_warmtepomp': { room: 'buiten', name: 'Zwembad warmtepomp', stack: ['schuur', 3], x: 0.4, d: 18.62, h: 1.3, total: 'sensor.stekker_warmtepomp_energie', auto: 'sensor.tuin_zwembad_warmtepomp_', tail: '_energy_month', stay: true },
   // Bij de deur van de schuur. toggle: ook aan en uit te zetten. real: precies deze schakelaar, nooit het kinderslot of een andere instelling van de stekker.
   'sensor.stekker_fietsladers': { room: 'buiten', name: 'Fietsaccu-laders', x: 1.6, d: 20.6, h: 1.3, total: 'sensor.stekker_fietsladers_energie', auto: 'sensor.fiets_accu_opladers_', stay: true, toggle: 'switch.stekker_fietsladers', real: 'switch.fiets_accu_opladers' },
 };
@@ -188,6 +204,8 @@ export const STATION = { x: 9.65, d: 22.35, h: 3.15, url: 'https://www.knmi.nl/n
 // De laadpaal bij de ingang van de voortuin.
 // Label van de zonnepanelen: midden op de panelen (achterdak), en van voren gezien op de nok.
 export const SOLAR = { at: [3.16, 8.1, 4.9], low: [4.7, 8.9, 2.6] };
+// Parkeervakken: vier voor het huis en vier bij de speeltuin (de laadpaal staat op de streep tussen de laatste twee).
+export const BAY = { x0: -8.3, x1: 1.5, w: 2.45 }, PLAY = { x0: -28.3, x1: -18.5, w: 2.45, charger: -20.95 };
 // De eigen Tesla op het parkeervak: plek van het label.
-export const TESLA = { x: -0.38, d: -9.95, h: 1.5 };
+export const TESLA = { x: 0.275, d: -9.95, h: 1.5 };
 export const CHARGER = { x: 1.23, d: -3.98, h: 1.55 };

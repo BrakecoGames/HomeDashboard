@@ -1,5 +1,6 @@
 // Kaarten, kamerlabels en bediening bovenop het 3D-beeld.
 import { ROOMS, LAMPS, CAMERAS, CHARGER, SOLAR, PLUGS, UNITS, STATION, TESLA, APPLIANCES, FLOOR_Y } from './plan.js';
+import { FAVORITES } from './favorites.js';
 import { SWATCHES, css, chosen, hex, fromHex } from './colors.js';
 import { entities, isOn, call, SCENES, applyScene, session, lampIds, hooks, charger, solarNow, waterNow, linkOf, lampMeter, wattOf } from './store.js';
 import { makeSetup } from './setup.js';
@@ -14,7 +15,7 @@ import { makeClimate, dialHtml, paintDials, bindDials, nudge } from './climatevi
 import { SLOTS } from './slots.js';
 import { makeAppliance } from './applianceview.js';
 import { short, has } from './appliances.js';
-import { everyRoom, oneRoom, outUnit } from './temps.js';
+import { everyRoom, oneRoom, outUnit, nearby } from './temps.js';
 import { stationText, openStation } from './station.js';
 import { GADGETS, hasGadget, brief } from './gadgets.js';
 import { makeGadget } from './gadgetview.js';
@@ -23,7 +24,7 @@ import { makeBambu } from './bambuview.js';
 import { hasTesla, tesla, teslaLabel, chargeLine, tempLines, updateLine } from './tesla.js';
 import { makeTesla } from './teslaview.js';
 import { makeLamps } from './lampsview.js';
-import { wallboxCharts } from './wallbox.js';
+import { wallboxCharts, goneSince } from './wallbox.js';
 
 const icon = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const I = {
@@ -55,16 +56,17 @@ const nl = (v, n = 1) => (v == null ? '–' : Number(v).toLocaleString('nl-NL', 
 // Verschuivingen in beeldpunten, van dichtbij naar verder weg.
 const UNIT_TOP = [4.4, 9.75];
 const DODGE = [[0, 0], ...[14, 28, 42, 56, 72].flatMap((r) => [[0, r], [0, -r], [-r, 0], [r, 0], [-r, r], [r, r], [-r, -r], [r, -r]])];
-const ALONG = [100, 130, 160, 200, 240, 280].flatMap((r) => [[-r, 0], [r, 0], [0, -r], [-r, -45], [r, -45]]); // Tesla en laadpaal aan de rand van het scherm: verder langs die rand
+const ROOMY = Array.from({ length: 27 * 27 }, (_, i) => [(i % 27 - 13) * 20, (Math.floor(i / 27) - 13) * 20]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b)); // het blok met kaders is hoog: op een telefoon zoekt het verder weg een lege plek
 const FAR = [[-90, 60], [90, 60], [-90, -60], [90, -60], [0, 100], [0, -100], [-130, 20], [130, 20], [-110, 100], [110, 100], [0, 135], [-150, 60], [150, 60]]; // alleen voor stekkers en huishoudelijke apparaten, en pas als dichterbij alles vol is
 const side = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])), crosses = ([a, b], [c, d]) => side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
 const watt = (v) => (Math.abs(v) >= 1000 ? `${nl(v / 1000, 2)} kW` : `${nl(v, v % 1 && Math.abs(v) < 10 ? 1 : 0)} W`);
-const hasPlug = (id) => entities[id] || entities[PLUGS[id].total] || entities[PLUGS[id].toggle] || (id === PRINTER && hasBambu());
+const hasPlug = (id) => entities[id] || entities[PLUGS[id].temp] || entities[PLUGS[id].total] || entities[PLUGS[id].toggle] || (id === PRINTER && hasBambu());
 const plugText = (id) => { if (id === PRINTER && hasBambu()) return printing(); // een stekker met schakelaar: aan of uit, en bij aan ook het vermogen
   const s = entities[PLUGS[id].toggle]?.state; if (s === 'off') return 'Uit';
   return s === 'on' ? ['Aan', Number.isFinite(entities[id]?.state) && watt(entities[id].state)].filter(Boolean).join(' · ') : s === 'unavailable' ? 'Geen verbinding' : usage(id);
 };
-const usage = (id) => entities[id]?.state === 'unavailable' ? 'Geen verbinding' : [entities[id] && watt(entities[id].state), !PLUGS[id].tail && !PLUGS[id].quiet && entities[PLUGS[id].total] && `${nl(entities[PLUGS[id].total].state, 1)} kWh`].filter(Boolean).join(' · ');
+const usage = (id) => [power(id), entities[PLUGS[id].temp] && `${nl(entities[PLUGS[id].temp].state, 1)}°`].filter(Boolean).join(' · ');
+const power = (id) => entities[id]?.state === 'unavailable' ? 'Geen verbinding' : [entities[id] && watt(entities[id].state), !PLUGS[id].tail && !PLUGS[id].quiet && entities[PLUGS[id].total] && `${nl(entities[PLUGS[id].total].state, 1)} kWh`].filter(Boolean).join(' · ');
 
 export function makeUI(actions) {
   const ui = document.getElementById('ui'), labels = document.getElementById('labels');
@@ -99,16 +101,36 @@ export function makeUI(actions) {
   const openPlug = (id) => {
     if (id === PRINTER && hasBambu()) return maker.open(); // de 3D-printer heeft een eigen venster
     const p = PLUGS[id], real = (slot) => slot && (session.live ? linkOf(slot) : entities[slot] && slot), now = real(id), total = real(p.total);
-    openUsage(p.name, p.toggle, now, total, !!p.tail);
+    openUsage(p.name, p.toggle, now, total, !!p.tail, p.temp && { extra: nearby(real(p.temp), real(p.damp)) });
   };
   // Vermogen en verbruik van één stekker, met de kosten bij de teller. Heeft hij geen teller, dan staan de kosten bij het vermogen.
-  const openUsage = (title, toggle, now, total, monthly) => energy.open({ title, toggle, span: total ? '24u' : 'nu', cards: [now && { head: null, title: 'Vermogen', price: !total, stats: false, hours: 2, period: 'hour', types: [], bars: false, rows: [{ id: now, name: title, color: '#c98500' }] },
-    total && { head: null, title: 'Stroomverbruik', price: true, total: (monthly || /_(month|maand)$/.test(total)) ? 'Deze maand' : undefined, stats: true, hours: 2, period: '5minute', types: ['change'], bars: true, rows: [{ id: total, name: 'Stroomverbruik', color: '#c98500' }] }].filter(Boolean) });
-  const openLamp = (id) => { const m = lampMeter(id); if (m) openUsage(`${LAMPS[id].name}, ${ROOMS[LAMPS[id].room].name}`, id, m.power, m.energy); };
+  const openUsage = (title, toggle, now, total, monthly, { extra = [], ...more } = {}) => energy.open({ title, toggle, ...more, span: total ? '24u' : 'nu', cards: [now && { head: null, title: 'Vermogen', price: !total, stats: false, hours: 2, period: 'hour', types: [], bars: false, rows: [{ id: now, name: title, color: '#c98500' }] },
+    total && { head: null, title: 'Stroomverbruik', price: true, total: (monthly || /_(month|maand)$/.test(total)) ? 'Deze maand' : undefined, stats: true, hours: 2, period: '5minute', types: ['change'], bars: true, rows: [{ id: total, name: 'Stroomverbruik', color: '#c98500' }] }, ...extra].filter(Boolean) });
+  // Venster van één lamp: schakelen, dimmen, kleur, en met een meter ook verbruik en kosten.
+  const openLamp = (id) => { const m = lampMeter(id); openUsage(`${LAMPS[id].name}, ${ROOMS[LAMPS[id].room].name}`, id, m?.power, m?.energy, false, { knobs: (box) => paintKnobs(box, id), none: 'Deze lamp heeft geen stroommeter, dus er is geen verbruik te zien.' }); };
+  const shades = (id) => { const a = entities[id].attributes; return SWATCHES.filter((s) => (s.rgb ? a.colorful : a.temps)); }; // alleen wat deze lamp echt kan
+  const toneHtml = (id, list) => list.length ? `<div class="tones" role="group" aria-label="Kleur ${LAMPS[id].name}" data-colors="${id}">${list.map((s) => `<button data-tone="${SWATCHES.indexOf(s)}" style="--c:${css(s)}" title="${s.name}" aria-label="${s.name}"></button>`).join('')}${entities[id].attributes.colorful ? `<label title="Eigen kleur"><input type="color" value="#ffffff" data-own="${id}" aria-label="Eigen kleur"></label>` : ''}</div>` : '';
+  const scenesOf = (id) => entities[id]?.attributes.effects ?? []; // favoriete scènes die deze lamp kent
+  const favHtml = (id) => scenesOf(id).length ? `<span>Favorieten</span><div class="favs" role="group" aria-label="Favorieten ${LAMPS[id].name}" data-favs="${id}">${FAVORITES[id].filter((f) => scenesOf(id).includes(f.name)).map((f) => `<button data-effect="${f.name}" style="--c:${f.color}">${f.icon}<span>${f.name}</span></button>`).join('')}</div>` : '';
+  function paintTones(row, id) {
+    const on = isOn(id);
+    const bar = row.querySelector('.tones'); if (bar) { const a = entities[id].attributes, n = on && !a.effect ? chosen(a) : null, own = bar.querySelector('label'); for (const b of bar.querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.tone === n)); if (own) { own.classList.toggle('now', n === -1); const c = own.firstElementChild; if (a.color && document.activeElement !== c) c.value = hex(a.color); } }
+  }
+  function paintKnobs(box, id) {
+    const e = entities[id], dim = e && e.attributes.dim !== false, list = e ? shades(id) : [], key = `${id} ${dim} ${list.length} ${e?.attributes.colorful} ${scenesOf(id)}`; box.hidden = !dim && !list.length && !scenesOf(id).length;
+    if (box.dataset.key !== key) { box.dataset.key = key; box.innerHTML = e ? `${favHtml(id)}${dim ? `<span>Helderheid</span><b></b><input type="range" min="0" max="255" data-bright="${id}" aria-label="Helderheid ${LAMPS[id].name}">` : ''}${toneHtml(id, list)}` : ''; }
+    if (!e) return; const v = isOn(id) ? e.attributes.brightness ?? 255 : 0, r = box.querySelector('[data-bright]');
+    if (r) { box.querySelector('b').textContent = v ? `${Math.round(v / 2.55)}%` : 'Uit'; if (document.activeElement !== r || +r.value !== v) r.value = v; r.style.setProperty('--v', `${v / 2.55}%`); }
+    for (const b of box.querySelectorAll('[data-effect]')) b.setAttribute('aria-pressed', String(isOn(id) && e.attributes.effect === b.dataset.effect));
+    paintTones(box, id);
+  }
   const lampText = (id) => { const m = lampMeter(id), w = m?.power ? wattOf(m.power) : null; return w == null ? (m?.power ? 'Geen verbinding' : '') : watt(w); };
   bindDials($('room'));
   let ringing = null;
 
+  const tint = (b) => { const s = SWATCHES[+b.dataset.tone], id = b.parentElement.dataset.colors, [lo, hi] = entities[id]?.attributes.range ?? [2000, 6500]; call('turn_on', id, s.rgb ? { rgb_color: s.rgb } : { color_temp_kelvin: Math.max(lo, Math.min(hi, s.kelvin)) }); };
+  const shine = (t) => { if (t.dataset.bright) +t.value ? call('turn_on', t.dataset.bright, { brightness: +t.value }) : call('turn_off', t.dataset.bright); else if (t.dataset.own) call('turn_on', t.dataset.own, { rgb_color: fromHex(t.value) }); };
+  $('energy').addEventListener('click', (e) => { const b = e.target.closest('[data-tone]'); if (b) tint(b); const f = e.target.closest('[data-effect]'); if (f) call('turn_on', f.parentElement.dataset.favs, { effect: f.dataset.effect }); }); $('energy').addEventListener('input', (e) => shine(e.target));
   ui.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
@@ -117,7 +139,7 @@ export function makeUI(actions) {
     else if (d.close === 'look') { $('look').hidden = true; $('weather').setAttribute('aria-expanded', 'false'); }
     else if (d.close === 'room') closeRoom();
     else if (d.toggle) call('toggle', d.toggle);
-    else if (d.tone) { const s = SWATCHES[+d.tone], id = b.parentElement.dataset.colors, [lo, hi] = entities[id]?.attributes.range ?? [2000, 6500]; call('turn_on', id, s.rgb ? { rgb_color: s.rgb } : { color_temp_kelvin: Math.max(lo, Math.min(hi, s.kelvin)) }); }
+    else if (d.tone) tint(b);
     else if (d.cam) camera.open(d.cam);
     else if ('station' in d) openStation(energy); else if ('tesla' in d) car.open(); else if ('bambu' in d) maker.open();
     else if ('lamps' in d) lampList.open(); else if ('paal' in d) energy.open(wallboxCharts());
@@ -144,14 +166,25 @@ export function makeUI(actions) {
   ui.addEventListener('input', (e) => {
     const t = e.target;
     if (t.id === 'hour') { hour = +t.value; actions.setTime(hour); renderHead(); }
-    else if (t.dataset.bright) +t.value ? call('turn_on', t.dataset.bright, { brightness: +t.value }) : call('turn_off', t.dataset.bright);
-    else if (t.dataset.own) call('turn_on', t.dataset.own, { rgb_color: fromHex(t.value) });
+    else if (t.dataset.bright || t.dataset.own) shine(t);
     else if (t.dataset.cover) call('set_cover_position', t.dataset.cover, { position: +t.value });
   });
 
+  // Een lamp in het huis: klikken schakelt (heeft hij favoriete scènes, dan gaat het venster daarmee open), met de rechtermuisknop of lang indrukken gaat het venster van de lamp open.
+  let press = null;
+  labels.addEventListener('contextmenu', (e) => { const b = e.target.closest('[data-lamp]'); if (!b) return; e.preventDefault(); if (!(press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10)) openLamp(b.dataset.lamp); });
+  addEventListener('keydown', () => { press = null; }, true);
+  addEventListener('pointerdown', (e) => { if (!e.isPrimary) clearTimeout(press?.timer); }, true); // een tweede vinger: dan is het een gebaar van de kaart
+  labels.addEventListener('pointerdown', (e) => {
+    clearTimeout(press?.timer); const b = e.target.closest('[data-lamp]'); press = { x: e.clientX, y: e.clientY }; if (!b || e.pointerType !== 'touch' || !e.isPrimary) return;
+    const mine = press; mine.timer = setTimeout(() => { mine.held = true; openLamp(b.dataset.lamp); }, 500);
+  });
+  addEventListener('pointermove', (e) => { if (press?.timer && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) clearTimeout(press.timer); });
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (!press) return; clearTimeout(press.timer); if (press.held) { const mine = press; setTimeout(() => { mine.held = false; }, 400); } });
+  addEventListener('click', (e) => { if (press?.held) { press.held = false; e.preventDefault(); e.stopPropagation(); } }, true); // loslaten na lang indrukken is geen klik
   labels.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.lamp && lampMeter(b.dataset.lamp)) openLamp(b.dataset.lamp); else if (b.dataset.lamp) call('toggle', b.dataset.lamp); else if (b.dataset.cam) camera.open(b.dataset.cam); else if ('solar' in b.dataset) solar.open(); else if (b.dataset.plug) openPlug(b.dataset.plug); else if ('station' in b.dataset) openStation(energy); else if ('tesla' in b.dataset) car.open(); else if ('charger' in b.dataset) energy.open(wallboxCharts()); else if (b.dataset.unit) energy.open(outUnit(b.dataset.unit)); else if (b.dataset.appliance) appliance.open(b.dataset.appliance); else if (b.dataset.gadget) gadget.open(b.dataset.gadget); else openRoom(b.dataset.room);
+    if (b.dataset.lamp) { if (scenesOf(b.dataset.lamp).length) openLamp(b.dataset.lamp); else call('toggle', b.dataset.lamp); } else if (b.dataset.cam) camera.open(b.dataset.cam); else if ('solar' in b.dataset) solar.open(); else if (b.dataset.plug) openPlug(b.dataset.plug); else if ('station' in b.dataset) openStation(energy); else if ('tesla' in b.dataset) car.open(); else if ('charger' in b.dataset) energy.open(wallboxCharts()); else if (b.dataset.unit) energy.open(outUnit(b.dataset.unit)); else if (b.dataset.appliance) appliance.open(b.dataset.appliance); else if (b.dataset.gadget) gadget.open(b.dataset.gadget); else openRoom(b.dataset.room);
   });
 
   function openRoom(r) { room = r; $('look').hidden = true; $('room').hidden = false; roomShape = ''; renderRoom(); actions.roomChanged(); }
@@ -194,7 +227,7 @@ export function makeUI(actions) {
     const ev = charger();
     if (ev) {
       const done = entities['sensor.laadpaal_sessie'], cars = [['Tesla', 'sensor.tesla_accu'], ['Cupra', 'sensor.cupra_accu']].filter(([n, id]) => entities[id] && !(n === 'Tesla' && hasTesla())); // de Tesla heeft een eigen kaart
-      const info = ev.byCar ? 'Gemeten door de Tesla, de laadpaal geeft niets door' : [ev.kw != null ? ev.text : null, done && (ev.busy || done.state > 0) ? `${nl(done.state)} kWh deze beurt` : null].filter(Boolean).join(', ');
+      const info = ev.byCar ? 'Gemeten door de Tesla, de laadpaal geeft niets door' : ev.gone ? goneSince(ev) : [ev.kw != null ? ev.text : null, done && (ev.busy || done.state > 0) ? `${nl(done.state)} kWh deze beurt` : null].filter(Boolean).join(', ');
       cards.push(`<h3>${I.plug}Laadpaal</h3><p class="val ${ev.kw == null ? 'text' : ''} ${ev.error ? 'warn' : ev.busy ? 'charge' : ''}">${ev.kw == null ? ev.text : `${nl(ev.kw)}<small>kW</small>`}</p>${info ? `<p class="sub">${info}</p>` : ''}${cars.length ? `<div class="cars">${cars.map(([n, id]) => { const v = Math.max(0, Math.min(100, entities[id].state)); return `<span>${n}<b>${Math.round(v)}%</b><i class="bar" aria-hidden="true"><i style="width:${v}%"></i></i></span>`; }).join('')}</div>` : ''}<button class="whole" data-paal aria-haspopup="dialog" aria-label="Laadpaal, grafieken en alle gegevens">${I.next}</button>`);
     }
     if (hasTesla()) {
@@ -229,7 +262,7 @@ export function makeUI(actions) {
     return id.includes('airco') ? '<div class="unlinked"><span>Airco<small>Nog niet gekoppeld</small></span><button class="act" data-setup>Koppelen</button></div>' : '';
   }
   let roomShape = '';
-  const tones = (id) => { const a = entities[id].attributes; return LAMPS[id].colors ? SWATCHES.filter((s) => (s.rgb ? a.colorful : a.temps)) : []; }; // alleen wat deze lamp echt kan
+  const tones = (id) => (LAMPS[id].colors ? shades(id) : []);
   function renderRoom() {
     if (!room) return;
     const airco = `climate.airco_${room}`;
@@ -241,7 +274,7 @@ export function makeUI(actions) {
       el.innerHTML = `<header><h2>${ROOMS[room].name}</h2><button class="x" data-close="room" aria-label="Sluiten">${I.close}</button></header>
         <p class="facts" id="r-facts"></p>
         ${t || h ? `<button class="use" data-temps="${room}" aria-haspopup="dialog">${I.temp}<span>${t ? 'Temperatuur' : 'Luchtvochtigheid'}</span><b id="r-temp"></b>${I.next}</button>` : ''}
-        ${lights.map(([id, l]) => `<div class="light" data-row="${id}"><button class="switch" role="switch" data-toggle="${id}" aria-label="${l.name}"></button><span>${l.name}</span><b></b><input type="range" min="0" max="255" ${entities[id].attributes.dim === false ? 'hidden' : ''} data-bright="${id}" aria-label="Helderheid ${l.name}">${tones(id).length ? `<div class="tones" role="group" aria-label="Kleur ${l.name}" data-colors="${id}">${tones(id).map((s) => `<button data-tone="${SWATCHES.indexOf(s)}" style="--c:${css(s)}" title="${s.name}" aria-label="${s.name}"></button>`).join('')}${entities[id].attributes.colorful ? `<label title="Eigen kleur"><input type="color" value="#ffffff" data-own="${id}" aria-label="Eigen kleur"></label>` : ''}</div>` : ''}</div>${lampMeter(id) ? `<button class="use" data-meter="${id}" aria-haspopup="dialog" aria-label="Stroomverbruik ${l.name}">${I.plug}<span>Stroomverbruik</span><b></b>${I.next}</button>` : ''}`).join('')}
+        ${lights.map(([id, l]) => `<div class="light" data-row="${id}"><button class="switch" role="switch" data-toggle="${id}" aria-label="${l.name}"></button><span>${l.name}</span><b></b><input type="range" min="0" max="255" ${entities[id].attributes.dim === false ? 'hidden' : ''} data-bright="${id}" aria-label="Helderheid ${l.name}">${toneHtml(id, tones(id))}</div>${lampMeter(id) ? `<button class="use" data-meter="${id}" aria-haspopup="dialog" aria-label="Stroomverbruik ${l.name}">${I.plug}<span>Stroomverbruik</span><b></b>${I.next}</button>` : ''}`).join('')}
         ${[climate, airco].map((id) => (entities[id] ? dialHtml(id) : missing(id))).join('')}
         ${entities[cover] ? `<div class="light"><span>Rolluik</span><b id="r-cover"></b><input type="range" min="0" max="100" data-cover="${cover}" aria-label="Rolluik open"></div>` : ''}
         ${plugs.map((id) => `<button class="use" data-plug="${id}" aria-haspopup="dialog">${I.plug}<span>${PLUGS[id].name}</span><b></b>${I.next}</button>`).join('')}
@@ -259,13 +292,14 @@ export function makeUI(actions) {
       row.querySelector('b').textContent = entities[id].state === 'unavailable' ? 'Niet bereikbaar' : !on ? 'Uit' : entities[id].attributes.dim === false ? 'Aan' : `${Math.round(v / 2.55)}%`;
       if (document.activeElement !== r || +r.value !== v) r.value = v;
       r.style.setProperty('--v', `${v / 2.55}%`);
-      const bar = row.querySelector('.tones'); if (bar) { const a = entities[id].attributes, n = on ? chosen(a) : null, own = bar.querySelector('label'); for (const b of bar.querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.tone === n)); if (own) { own.classList.toggle('now', n === -1); const c = own.firstElementChild; if (a.color && document.activeElement !== c) c.value = hex(a.color); } }
+      paintTones(row, id);
     }
     for (const b of el.querySelectorAll('[data-meter]')) b.querySelector('b').textContent = lampText(b.dataset.meter);
     paintDials(el); for (const b of el.querySelectorAll('[data-plug]')) b.querySelector('b').textContent = plugText(b.dataset.plug);
     if ($('r-cover')) { const p = entities[cover].attributes.current_position; $('r-cover').textContent = p === 0 ? 'Dicht' : p === 100 ? 'Open' : `${p}% open`; const r = el.querySelector('[data-cover]'); r.value = p; r.style.setProperty('--v', `${p}%`); }
   }
 
+  let blocks = []; // labels die als regels onder elkaar in één kader staan
   function buildLabels(m) {
     const f = m === 'buiten' ? -1 : m; tags = []; labels.innerHTML = '';
     for (const [k, r] of Object.entries(ROOMS)) if (r.f === f && r.label) {
@@ -273,8 +307,8 @@ export function makeUI(actions) {
       tags.push({ el, room: k, at: [r.label[0], FLOOR_Y[f] + 0.1, r.label[1]] });
     }
     for (const [id, l] of Object.entries(LAMPS)) if (entities[id] && ROOMS[l.room].f === f) for (const x of [l.x, l.twin]) if (x != null) {
-      const el = document.createElement('button'); el.className = 'lamp'; el.dataset.lamp = id; el.innerHTML = ['tree', 'string'].includes(l.kind) ? I.tree : I.bulb + (l.kind === 'tractor' ? '<i></i>' : ''); el.title = l.name; labels.append(el);
-      tags.push({ el, lamp: id, at: l.tag ? [l.tag[0], FLOOR_Y[f] + l.tag[2], l.tag[1]] : [x, (f < 0 ? 0 : FLOOR_Y[f]) + l.h + (l.kind === 'wall' ? 0 : 0.1), l.d], low: l.kind === 'tractor' ? [l.x, FLOOR_Y[f] + 1.45, l.d] : l.kind === 'hex' && [l.x, FLOOR_Y[f] + 0.5, l.d], dodge: l.kind === 'tractor' });
+      const el = document.createElement('button'); el.className = l.stack ? 'tag use' : 'lamp'; el.dataset.lamp = id; el.innerHTML = l.stack ? '' : ['tree', 'string'].includes(l.kind) ? I.tree : I.bulb + (l.kind === 'tractor' ? '<i></i>' : ''); el.title = `${l.name}: klik voor aan of uit, rechtsklik voor meer`; labels.append(el);
+      tags.push({ el, lamp: id, stack: l.stack, at: l.tag ? [l.tag[0], (f < 0 ? 0 : FLOOR_Y[f]) + l.tag[2], l.tag[1]] : [x, (f < 0 ? 0 : FLOOR_Y[f]) + l.h + (l.kind === 'wall' ? 0 : 0.1), l.d], low: l.kind === 'tractor' ? [l.x, FLOOR_Y[f] + 1.45, l.d] : l.kind === 'hex' && [l.x, FLOOR_Y[f] + 0.5, l.d], dodge: l.kind === 'tractor' || !!l.stack });
     }
     for (const [id, c] of Object.entries(CAMERAS)) if (entities[id] && ROOMS[c.room].f === f) {
       const el = document.createElement('button'), text = c.bell ? 'Deurbelcamera bekijken' : `Camera van ${ROOMS[c.room].name} bekijken`; el.className = 'cam'; el.dataset.cam = id; el.innerHTML = c.bell ? I.bell : I.cam; el.title = text; el.setAttribute('aria-label', text); labels.append(el);
@@ -282,7 +316,7 @@ export function makeUI(actions) {
     }
     for (const [id, p] of Object.entries(PLUGS)) if (hasPlug(id) && ROOMS[p.room].f === f) {
       const el = document.createElement('button'); el.className = 'tag use'; el.dataset.plug = id; el.setAttribute('aria-haspopup', 'dialog'); el.title = id === PRINTER && hasBambu() ? 'Alles van de 3D-printer' : p.toggle ? `${p.name}: schakelen en stroomverbruik` : `Stroomverbruik ${p.name}`; labels.append(el);
-      tags.push({ el, plug: id, dodge: true, at: [p.x, (f < 0 ? 0 : FLOOR_Y[f]) + p.h, p.d] });
+      tags.push({ el, plug: id, stack: p.stack, dodge: true, at: [p.x, (f < 0 ? 0 : FLOOR_Y[f]) + p.h, p.d] });
     }
     for (const [a, p] of Object.entries(APPLIANCES)) if (has(a) && ROOMS[p.room].f === f) {
       const el = document.createElement('button'); el.className = 'tag use'; el.dataset.appliance = a; el.setAttribute('aria-haspopup', 'dialog'); el.title = `Alle gegevens van de ${p.name.toLowerCase()}`; labels.append(el);
@@ -304,21 +338,25 @@ export function makeUI(actions) {
       const el = document.createElement('button'); el.className = 'tag use'; el.dataset.station = ''; el.setAttribute('aria-haspopup', 'dialog'); el.title = 'Weerstation van de buren'; labels.append(el);
       tags.push({ el, station: true, dodge: true, at: [STATION.x, STATION.h, STATION.d] });
     }
-    if (hasTesla()) { // ook als je in het huis kijkt
+    if (m === 'buiten' && hasTesla()) { // binnen staan de gegevens op de kaart
       const el = document.createElement('button'); el.className = 'tag use'; el.dataset.tesla = ''; el.setAttribute('aria-haspopup', 'dialog'); el.title = 'Alle gegevens van de Tesla'; labels.append(el);
-      tags.push({ el, tesla: true, pin: true, dodge: true, at: [TESLA.x, TESLA.h, TESLA.d] });
+      tags.push({ el, tesla: true, dodge: true, at: [TESLA.x, TESLA.h, TESLA.d] });
     }
-    if (charger()) { // ook als je in het huis kijkt
+    if (m === 'buiten' && charger()) {
       const el = document.createElement('button'); el.className = 'tag'; el.dataset.charger = ''; el.setAttribute('aria-haspopup', 'dialog'); el.title = 'Alle gegevens van de laadpaal'; labels.append(el);
-      tags.push({ el, charger: true, pin: true, dodge: m !== 'buiten', at: [CHARGER.x, CHARGER.h, CHARGER.d] });
+      tags.push({ el, charger: true, at: [CHARGER.x, CHARGER.h, CHARGER.d] });
     }
+    blocks = [...new Set(tags.filter((t) => t.stack).map((t) => t.stack[0]))].map((name) => {
+      const all = tags.filter((t) => t.stack?.[0] === name).sort((a, b) => a.stack[1] - b.stack[1]), frame = document.createElement('div'); frame.className = 'frame'; frame.setAttribute('aria-hidden', 'true'); labels.prepend(frame);
+      const block = { all, lead: all[0], rest: all.slice(1), frame, seen: false, wide: 0, tall: 0, stale: true }; for (const t of all) { t.block = block; t.el.classList.add('joined'); t.el.classList.toggle('top', t === all[0]); } return block;
+    });
     renderLabels();
   }
   function renderLabels() {
     const weer = stationText(), knop = `Weerstation buren: ${weer}`; if ($('station').textContent !== knop) $('station').textContent = knop;
     for (const t of tags) {
       if (t.charger) { // alleen lezen: het vermogen of de status bij de paal
-        const ev = charger(), x = ev ? `<b>Laadpaal</b><span class="${ev.busy ? 'charge' : ''}">${ev.busy && ev.kw != null ? `${nl(ev.kw)} kW` : ev.text}</span>${t.dodge ? '<i></i>' : ''}` : '';
+        const ev = charger(), x = ev ? `<b>Laadpaal</b><span class="${ev.busy ? 'charge' : ''}">${ev.busy && ev.kw != null ? `${nl(ev.kw)} kW` : ev.text}</span>` : '';
         if (t.shown !== x) { t.shown = x; t.el.innerHTML = x; } t.el.hidden = !ev; continue;
       }
       if (t.solar) {
@@ -332,7 +370,8 @@ export function makeUI(actions) {
       if (t.appliance) { const x = has(t.appliance) ? `<b>${APPLIANCES[t.appliance].name}</b><span>${short(t.appliance)}</span><i></i>` : ''; if (t.shown !== x) { t.shown = x; t.el.innerHTML = x; } continue; }
       if (t.gadget) { const x = `<b>${GADGETS[t.gadget].name}</b><span>${brief(t.gadget)}</span><i></i>`; if (t.shown !== x) { t.shown = x; t.el.innerHTML = x; } continue; }
       if (t.cam) { t.el.classList.toggle('ring', !!CAMERAS[t.cam].bell && entities['binary_sensor.deurbel']?.state === 'on'); continue; }
-      if (t.lamp) { t.el.classList.toggle('on', isOn(t.lamp)); const m = lampMeter(t.lamp); t.el.setAttribute('aria-label', m ? `${LAMPS[t.lamp].name}: schakelen en stroomverbruik` : `${LAMPS[t.lamp].name} ${isOn(t.lamp) ? 'uit' : 'aan'}zetten`); if (m) t.el.setAttribute('aria-haspopup', 'dialog'); else t.el.removeAttribute('aria-haspopup'); }
+      if (t.lamp && t.stack) { const a = entities[t.lamp], on = isOn(t.lamp), x = a ? `<b>${LAMPS[t.lamp].name}</b><span class="${on ? '' : 'out'}">${a.state === 'unavailable' ? 'Niet bereikbaar' : !on ? 'Uit' : a.attributes.dim === false ? 'Aan' : `Aan · ${Math.round(a.attributes.brightness / 2.55)}%`}</span><i></i>` : ''; if (t.shown !== x) { t.shown = x; t.el.innerHTML = x; } }
+      if (t.lamp) { t.el.classList.toggle('on', isOn(t.lamp)); t.el.setAttribute('aria-label', `${LAMPS[t.lamp].name} ${isOn(t.lamp) ? 'uit' : 'aan'}zetten`); }
       else {
         const temp = entities[`sensor.${t.room}_temperatuur`], h = entities[`sensor.${t.room}_vocht`];
         const x = `<b>${ROOMS[t.room].name}</b>${temp || h ? `<span>${temp ? `${nl(temp.state)}°` : ''}${h ? `<em>${nl(h.state, 0)}%</em>` : ''}</span>` : ''}`;
@@ -357,33 +396,38 @@ export function makeUI(actions) {
     setMode(m) { mode = m; ui.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === String(mode)))); },
     placeLabels(project, front, behindHouse, tall) { // tall: de muur tussen de tweede kinderkamer en de Game Room staat hoog
       const nav = ui.querySelector('.floors'), navBottom = innerWidth <= 760 ? nav.offsetTop + nav.offsetHeight : 0;
-      const taken = [], leads = [], inside = mode !== 'buiten', wide = innerWidth > 760;
-      // Binnen blijven Tesla en laadpaal altijd in beeld: staan ze buiten het scherm of achter een balk, dan aan de rand aan hun kant.
-      const edge = inside && { top: wide ? 84 : navBottom + 4, right: (wide ? nav.offsetLeft : innerWidth) - 8, bottom: ui.querySelector('.scenes').getBoundingClientRect().top - 6 };
+      const taken = [], leads = [], out = mode === 'buiten', bottom = ui.querySelector('.scenes').getBoundingClientRect().top;
+      // Een label hoort bij zijn plek in huis: valt die buiten beeld of achter een balk, dan is het label weg. Het schuift nooit mee langs de rand.
       for (const t of tags) {
         // Zakt de voormuur weg, dan zakt het knopje van de camera mee.
-        let [x, y, inView] = project(...(t.low && front > 0.1 && !(tall && t.dodge) ? t.low : t.at));
-        if (t.solar && inView && y > 0) y = Math.max(y, navBottom + 32); // op een telefoon niet achter de balk met verdiepingen
-        if (t.gadget && inView && y > 0) y = Math.max(y, navBottom + 26);
+        const [x, y, inView] = project(...(t.low && front > 0.1 && !(tall && t.dodge) ? t.low : t.at));
+        const shown = inView && x >= 0 && x <= innerWidth && y >= navBottom && y <= bottom, loose = t.plug || t.station || t.tesla || t.charger || LAMPS[t.lamp]?.kind === 'garden'; // los van de gevel: te zien zolang het huis er niet voor staat
         // Buitenlampen alleen tonen aan de kant van het huis die je ziet.
-        const pin = t.pin && inside; if (pin && !inView) { x = innerWidth - x; y = innerHeight; inView = true; } // achter de camera staat alles gespiegeld
-        const ok = inView && !(tall && front > 0.1 && t.lamp && LAMPS[t.lamp].kind === 'hex') && !((t.charger ? mode !== 'buiten' : (t.plug || t.station) && mode === 'buiten') && behindHouse(...t.at)) && (mode !== 'buiten' || t.solar || t.plug || t.station || (t.at[2] < 0 ? front > -0.1 : front < 0.1));
+        const ok = shown && !(tall && front > 0.1 && t.lamp && !t.stack && LAMPS[t.lamp].kind === 'hex') && !(out && loose && behindHouse(...t.at)) && (!out || t.solar || loose || (t.at[2] < 0 ? front > -0.1 : front < 0.1));
         t.spot = [x, y]; t.el.style.visibility = ok ? 'visible' : 'hidden'; if (!ok) continue;
-        const key = `${innerWidth} ${t.shown}`; if (t.size?.[0] !== key) t.size = [key, t.lamp || t.cam ? 34 : t.el.offsetWidth, t.lamp || t.cam ? 34 : t.el.offsetHeight]; // alleen meten als de tekst veranderde
-        if (pin) { const [, w, h] = t.size; t.spot = [Math.min(edge.right - w / 2, Math.max(8 + w / 2, x)), Math.min(edge.bottom - h / 2, Math.max(edge.top + h / 2, y))]; }
+        const key = `${innerWidth} ${t.shown}`; const round = !t.stack && (t.lamp || t.cam); if (t.size?.[0] !== key) { if (t.stack) { t.el.style.minWidth = ''; t.block.stale = true; } t.size = [key, round ? 34 : t.el.offsetWidth, round ? 34 : t.stack ? t.el.getBoundingClientRect().height : t.el.offsetHeight]; } // alleen meten als de tekst veranderde
         if (!t.dodge) taken.push([x, y, t.size[1], t.size[2]]);
+      }
+      // Het blok telt bij het uitwijken als één groot label. De andere kaders gaan mee met het bovenste en zijn even breed.
+      for (const b of blocks) {
+        b.seen = b.lead.el.style.visibility === 'visible'; b.frame.style.visibility = b.seen ? 'visible' : 'hidden'; for (const t of b.rest) t.el.style.visibility = b.seen ? 'visible' : 'hidden'; if (!b.seen) continue;
+        for (const t of b.rest) if (!t.size) { t.size = ['', t.el.offsetWidth, t.el.getBoundingClientRect().height]; b.stale = true; }
+        if (!b.stale) continue; b.stale = false; b.wide = Math.max(...b.all.map((t) => t.size[1])); b.tall = b.all.reduce((n, t) => n + t.size[2], 0);
+        for (const t of b.all) t.el.style.minWidth = `${b.wide}px`; b.frame.style.width = `${b.wide}px`; b.frame.style.height = `${b.tall}px`;
       }
       // Stroomlabels (en de tractor) wijken uit voor de andere labels en knoppen, met een lijntje naar het apparaat. De vorige plek gaat voor, zodat ze niet heen en weer springen.
       for (const t of tags) {
-        let [x, y] = t.spot;
+        if (t.block && t !== t.block.lead) continue;
+        let [x, y] = t.spot; const top = t.block?.seen && t.block, sink = top ? (top.tall - t.size[2]) / 2 : 0;
         if (t.dodge && t.el.style.visibility === 'visible') {
-          const [, w, h] = t.size, free = ([a, b]) => x + a > w / 2 + 6 && x + a < innerWidth - w / 2 - 6 && (!t.gadget || y + b - h / 2 >= navBottom) && (!t.pin || !inside || (x + a + w / 2 <= edge.right && y + b - h / 2 >= edge.top && y + b + h / 2 <= edge.bottom)) && taken.every(([X, Y, W, H]) => Math.abs(x + a - X) >= (w + W) / 2 + 2 || Math.abs(y + b - Y) >= (h + H) / 2 + 2);
+          const w = top ? top.wide : t.size[1], h = top ? top.tall : t.size[2]; y += sink; const free = ([a, b]) => taken.every(([X, Y, W, H]) => Math.abs(x + a - X) >= (w + W) / 2 + 2 || Math.abs(y + b - Y) >= (h + H) / 2 + 2);
           // Bij de huishoudelijke apparaten kruisen de lijntjes elkaar liever niet.
-          const open = [t.moved, ...DODGE, ...(t.appliance || t.plug || t.pin ? FAR : []), ...(t.pin ? ALONG : [])].filter((o) => o && free(o)), go = (t.appliance && open.find((o) => !leads.some((l) => crosses(l, [[x, y], [x + o[0], y + o[1]]])))) || (open[0] ?? DODGE[0]); leads.push([[x, y], [x + go[0], y + go[1]]]);
-          t.moved = FAR.includes(go) || ALONG.includes(go) || (go !== DODGE[0] && free([go[0] * 0.5, go[1] * 0.5])) ? null : go;
-          const far = Math.hypot(...go), rim = far && Math.min(Math.abs(w / 2 * far / (go[0] || 1e-3)), Math.abs(h / 2 * far / (go[1] || 1e-3))); // van het midden tot de rand van het label
+          const open = [t.moved, ...DODGE, ...(t.appliance || t.plug ? FAR : [])].filter((o) => o && free(o)), go = (t.appliance && open.find((o) => !leads.some((l) => crosses(l, [[x, y], [x + o[0], y + o[1]]])))) || (open[0] ?? (top ? ROOMY.find(free) : undefined) ?? DODGE[0]); leads.push([[x, y], [x + go[0], y + go[1]]]);
+          t.moved = FAR.includes(go) || (go !== DODGE[0] && free([go[0] * 0.5, go[1] * 0.5])) ? null : go;
+          const far = Math.hypot(...go), rim = far && Math.min(Math.abs(w / 2 * far / (go[0] || 1e-3)), Math.abs((h / 2 + (go[1] < 0 ? sink : -sink)) * far / (go[1] || 1e-3))); // van het midden tot de rand van het label
           t.el.classList.add('led'); t.el.style.setProperty('--line', `${Math.max(0, far - rim).toFixed(0)}px`); t.el.style.setProperty('--turn', `${Math.atan2(-go[1], -go[0]).toFixed(3)}rad`); t.el.style.setProperty('--edge-at', `${rim.toFixed(0)}px`);
-          x += go[0]; y += go[1]; taken.push([x, y, w, h]);
+          x += go[0]; y += go[1]; taken.push([x, y, w, h]); y -= sink;
+          if (top) { top.frame.style.transform = `translate(${x.toFixed(1)}px,${(y + sink).toFixed(1)}px) translate(-50%,-50%)`; let under = y + t.size[2] / 2; for (const r of top.rest) { r.el.style.transform = `translate(${x.toFixed(1)}px,${(under + r.size[2] / 2).toFixed(1)}px) translate(-50%,-50%)`; under += r.size[2]; } }
         }
         t.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;
       }

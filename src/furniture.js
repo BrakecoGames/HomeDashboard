@@ -4,6 +4,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { FLOOR_Y, XMAS } from './plan.js';
 import { rnd } from './textures.js';
 import { ventilation } from './ventilation.js';
+import { trippTrapp } from './tripptrapp.js';
+import { hearth, driedBouquet, mantelThings } from './hearth.js';
 import { tableBouquet, goldBouquet, pianoBouquet } from './bouquet.js';
 
 export function furnish(groups, M, box) {
@@ -150,10 +152,7 @@ export function furnish(groups, M, box) {
     soft(M.saddle, 0.5, 0.1, 0.48, 0, 0.42, 0, 0, 0.05); soft(M.saddle, 0.5, 0.42, 0.08, 0, 0.46, 0.22, 0, 0.04);
     for (const k of [-1, 1]) { soft(M.saddle, 0.07, 0.24, 0.42, k * 0.24, 0.46, 0.04, 0, 0.03); for (const j of [-1, 1]) { const l = cyl(M.black, 0.012, 0.018, 0.44, k * 0.2, 0, j * 0.17, 8); l.rotation.z = k * 0.12; l.rotation.x = j * 0.12; } }
   };
-  const kid = () => {
-    for (const k of [-1, 1]) { b(M.white, 0.03, 0.04, 0.5, k * 0.21, 0, 0.02); const l = b(M.white, 0.035, 0.84, 0.07, k * 0.21, 0, 0); l.rotation.x = 0.28; }
-    b(M.white, 0.42, 0.02, 0.3, 0, 0.48, -0.04); b(M.white, 0.42, 0.02, 0.26, 0, 0.24, -0.06); for (const y of [0.62, 0.74]) b(M.white, 0.42, 0.07, 0.02, 0, y, 0.12);
-  };
+  const kid = () => g.add(trippTrapp(M));
   around(285, 0.95, bucket); around(20, 0.95, bucket); around(70, 0.95, bucket); around(150, 0.95, kid); around(215, 0.95, kid);
   place(tableBouquet(), 4.12, 0.765, 5.16, -0.5);
   cyl(M.saddle, 0.045, 0.05, 0.01, 3.86, 0.765, 5.3); cyl(M.saddle, 0.007, 0.007, 0.2, 3.86, 0.77, 5.3, 10); cyl(M.saddle, 0.035, 0.065, 0.05, 3.86, 0.96, 5.3); // tafellampje
@@ -168,12 +167,12 @@ export function furnish(groups, M, box) {
   });
 
   // --- Haard met zwevend tv-meubel langs de rechtermuur.
-  b(M.white, 0.42, 0.34, 3.3, 5.48, 0.14, 7.95); b(M.top, 0.46, 0.04, 3.34, 5.47, 0.48, 7.95);
-  for (const d of [7.1, 7.95, 8.8]) b(M.greige, 0.01, 0.3, 0.01, 5.268, 0.16, d);
-  b(M.black, 0.4, 0.42, 0.75, 5.5, 0.52, 6.7); b(M.dark, 0.3, 0.06, 0.6, 5.42, 0.53, 6.7);
-  for (let i = 0; i < 9; i++) { const l = cyl(M.catGrey, 0.022, 0.022, 0.26, 5.27 + rnd() * 0.1, 0.5 + rnd() * 0.05, 6.45 + rnd() * 0.5, 8); l.rotation.set(1.4, rnd() * 3, 0); }
-  mounted('right', () => { b(M.plaster, 0.42, 1.65, 0.85, 5.49, 0.95, 6.7); b(M.screen, 0.05, 0.94, 1.66, 5.66, 0.78, 8.15); b(M.black, 0.02, 0.96, 1.68, 5.69, 0.77, 8.15); });
-  cyl(M.greige, 0.05, 0.07, 0.22, 5.45, 0.52, 7.25); for (let i = 0; i < 8; i++) { const s = cyl(M.oak, 0.02, 0.006, 0.5, 5.45 + (rnd() - 0.5) * 0.16, 0.72, 7.25 + (rnd() - 0.5) * 0.16, 6); s.rotation.set((rnd() - 0.5) * 0.5, 0, (rnd() - 0.5) * 0.5); }
+  b(M.white, 0.42, 0.34, 3.3, 5.48, 0.14, 7.95); b(M.shelfOak ??= new THREE.MeshStandardMaterial({ color: '#c39c70', roughness: 0.55 }), 0.46, 0.04, 3.34, 5.47, 0.48, 7.95);
+  for (const d of [7.35, 8.45]) b(M.greige, 0.01, 0.3, 0.01, 5.268, 0.16, d);
+  for (const [thing, x, d] of [[hearth(M), 5.47, 6.88], [driedBouquet(), 5.43, 7.46], [mantelThings(M), 5.36, 7.36]]) { thing.position.set(x, Y + 0.52, -d); thing.rotation.y = -Math.PI / 2; g.add(thing); }
+  b(M.black, 0.02, 0.44, 0.84, 5.685, 0.52, 6.88); // zwarte achterwand van de haard
+  mounted('right', () => { b(M.plaster, 0.42, 1.65, 0.84, 5.49, 0.95, 6.88); b(M.screen, 0.05, 0.94, 1.66, 5.66, 0.78, 8.55); b(M.black, 0.02, 0.96, 1.68, 5.69, 0.77, 8.55); });
+  for (let i = 0; i < 68; i++) rnd(); // hier stonden eerder houtjes en takjes: zo blijft de rest van het huis precies gelijk
 
   // --- Blauwe muur: vitrinekast, plant, krabton, piano, speelgoedkast en schilderijen.
   // Vitrinekast: zwart staal met glas, brede deur links en smalle deur rechts (gezien vanuit de kamer). De spotjes staan in plan.js.

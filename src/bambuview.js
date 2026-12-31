@@ -1,6 +1,6 @@
 // Venster van de 3D-printer: camera, printopdracht, temperaturen en het filament in elke AMS. Alleen uitlezen.
 import { subscribe, session, hooks, still } from './store.js';
-import { hasBambu, job, tiles, boxes, details, span, at, cameraId, bambuCharts } from './bambu.js';
+import { hasBambu, job, tiles, boxes, details, since, span, at, cameraId, bambuCharts } from './bambu.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const icon = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
@@ -34,9 +34,9 @@ export function makeBambu(close, energy) {
   };
   function status() {
     if (!el.open) return; if (!hasBambu()) return el.close(); const j = job(), t = tiles();
-    $('.val').textContent = j.status === 'running' && j.left != null ? `Nog ${span(j.left)}` : j.text; $('.val').classList.toggle('warn', j.warn); $('.stage').textContent = [j.stage, j.bad && 'Er is een melding: kijk op de printer of in de Bambu-app'].filter(Boolean).join('. ');
+    $('.val').textContent = !j.off && j.status === 'running' && j.left != null ? `Nog ${span(j.left)}` : j.text; $('.val').classList.toggle('warn', j.warn); $('.stage').textContent = j.off ? since(j) : [j.stage, j.bad && 'Er is een melding: kijk op de printer of in de Bambu-app'].filter(Boolean).join('. ');
     $('.job').hidden = !j.active; const p = Math.max(0, Math.min(100, j.progress ?? 0)); $('.bar i').style.width = `${p}%`; $('.bar').setAttribute('aria-label', `${Math.round(p)} procent geprint`);
-    $('.done').textContent = [j.progress == null ? null : `${Math.round(p)}%`, j.layers ? `laag ${j.layer ?? 0} van ${j.layers}` : null].filter(Boolean).join(' · '); $('.ready').textContent = j.end && j.active && j.status !== 'pause' ? `Klaar om ${at(j.end)}` : '';
+    $('.done').textContent = [j.progress == null ? null : `${Math.round(p)}%`, j.layers ? `laag ${j.layer ?? 0} van ${j.layers}` : null].filter(Boolean).join(' · '); $('.ready').textContent = !j.off && j.end && j.active && j.status !== 'pause' ? `Klaar om ${at(j.end)}` : '';
     $('.print-name').textContent = j.name ?? 'Geen printopdracht'; for (const [k] of TILES) el.querySelector(`[data-key=${k}]`).textContent = t[k] ?? '–';
     put('ams', $('.ams'), boxes().map((a) => `<section><h3>${esc(a.name)}<small>${[a.temp != null && `${Math.round(a.temp)} °C`, a.humidity != null && `${Math.round(a.humidity)}% vocht`].filter(Boolean).join(' · ')}</small></h3><ul>${a.trays.map(spool).join('')}</ul></section>`).join(''));
     put('facts', $('.facts-list'), details().map(([title, rows]) => `<section><h3>${title}</h3><dl class="vals">${rows.map(([n, v]) => `<div><dt>${n}</dt><dd class="${v == null ? 'none' : ''}">${esc(v ?? '–')}</dd></div>`).join('')}</dl></section>`).join(''));

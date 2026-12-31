@@ -21,3 +21,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Zombie: gebaseerd op "Zombie Walk Test" van OSCAR CREATIVO (https://sketchfab.com/oscar_creativo),
+https://sketchfab.com/3d-models/zombie-walk-test-165fd9342c364216bfdd8c2f1102223c
+Licentie: CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Verkleind en aangepast voor dit dashboard.
+
+Pompoen: gebaseerd op "Jack-o'-lantern" van patrakeevasveta (https://sketchfab.com/patrakeevasveta),
+https://sketchfab.com/3d-models/jack-o-lantern-cda283e2838844559748720ee075d0df
+Licentie: CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Verkleind en aangepast voor dit dashboard.
+
+Heks: gebaseerd op "Sand Witch" van zachwise (https://sketchfab.com/zachwise),
+https://sketchfab.com/3d-models/sand-witch-4e589a9f448f429f826f807f3d25c795
+Licentie: CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Verkleind, gekleurd en van een nieuwe bezem voorzien voor dit dashboard.

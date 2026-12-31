@@ -1,6 +1,6 @@
 // Temperatuur en luchtvochtigheid per kamer, voor de grafieken: welke meter hoort bij welke kamer, en welke kleur.
-import { ROOMS, UNITS } from './plan.js';
-import { entities, session } from './store.js';
+import { ROOMS, UNITS, PLUGS } from './plan.js';
+import { entities, session, linkOf } from './store.js';
 
 // Elke kamer houdt altijd zijn eigen kleur. Meer dan acht kleuren zijn niet goed uit elkaar te houden: de laatste twee zijn gestippeld.
 const LINE = { woonkamer: '#338ced', slaapkamer1: '#e76624', slaapkamer2: '#00a888', badkamer: '#d28e05', zolderkamer: '#e24d8b', zolder: '#0aac23', gameroom: '#9887ef', kast: '#eb6263', keuken: '#338ced', hal: '#d28e05' };
@@ -16,6 +16,9 @@ function meter(room, kind) {
 }
 const card = (title, rows, unit) => ({ head: null, title, free: true, stats: false, hours: 2, period: 'hour', types: [], bars: false, rows: rows.map((r) => ({ ...r, unit })) });
 
+// De sensor die bij een apparaat ligt, zoals bij de server in de meterkast.
+export const nearby = (t, h) => [t && card('Temperatuur', [{ id: t, name: 'Temperatuur', color: '#338ced' }], '°C'), h && card('Luchtvochtigheid', [{ id: h, name: 'Luchtvochtigheid', color: '#00a888' }], '%')].filter(Boolean);
+
 // Buitendeel van een airco: temperatuur buiten en verbruikte stroom per uur of dag.
 export function outUnit(id) {
   const real = (k) => { const s = `${id}_${k}`; return session.live ? session.map[s] : s; }, t = real('temperatuur'), e = real('energie');
@@ -30,6 +33,7 @@ export function everyRoom() {
     const same = rows.find((r) => r.id === m.id && r.attr === m.attr); // één meter voor twee kamers is één lijn
     if (same) same.name = `${same.name.replace(' en ', ', ')} en ${ROOMS[room].name}`; else rows.push({ ...m, name: ROOMS[room].name, color: LINE[room], dash: DASHED.has(room) });
   }
+  for (const p of Object.values(PLUGS)) { const id = p.temp && (session.live ? linkOf(p.temp) : entities[p.temp] && p.temp); if (id && !rows.some((r) => r.id === id)) rows.push({ id, name: p.name, color: '#e24d8b', dash: true }); }
   return { title: 'Temperatuur', span: '24u', cards: rows.length ? [card('Alle kamers', rows, '°C')] : [] };
 }
 export function oneRoom(room) {

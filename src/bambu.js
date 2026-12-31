@@ -1,6 +1,7 @@
 // De 3D-printer van Bambu Lab (zolder): printopdracht, temperaturen, camera en het filament in de AMS. Alleen uitlezen.
 // De app herkent alles aan de vaste sleutels van de koppeling bambu_lab, dus kiezen hoeft niet.
 import { session, entities, linkOf, notify } from './store.js';
+import { lastKnown, stamp, brisk } from './lastknown.js';
 import { meters, amounts, used as split, cost, euro, POWER } from './tariffs.js';
 
 export const PLUG = 'sensor.stekker_printer', TOTAL = 'sensor.stekker_printer_energie';
@@ -31,23 +32,27 @@ const DEMO_AMS = [{ name: 'AMS 2 Pro', temp: '24', humidity: '20', trays: [none,
 
 // ---------------------------------------------------------------- uitlezen
 const ok = (s) => (s && !['unknown', 'unavailable', ''].includes(s.state) ? s : null);
-const raw = (k) => (session.live ? session.raw[session.bambu?.ids[k]] : DEMO[k] == null ? undefined : { state: DEMO[k], attributes: k === 'left' ? { unit_of_measurement: 'min' } : {} });
+// Is de printer offline, dan tellen de laatst bekende waarden. De camera niet: daar is geen oud beeld van.
+const last = () => (session.live && session.bambu ? lastKnown('bambu', session.bambu.ids.status, bambuIds(false).filter((id) => id !== session.bambu.ids.camera), ['offline']) : null);
+const of = (id) => last()?.by[id] ?? session.raw[id];
+const raw = (k) => (session.live ? of(session.bambu?.ids[k]) : DEMO[k] == null ? undefined : { state: DEMO[k], attributes: k === 'left' ? { unit_of_measurement: 'min' } : {} });
 const text = (k) => ok(raw(k))?.state ?? null, num = (k) => { const s = text(k), n = Number(s); return s == null || !Number.isFinite(n) ? null : n; }, date = (k) => { const d = new Date(text(k) ?? NaN); return Number.isNaN(+d) ? null : d; };
 export const hasBambu = () => !session.live || !!session.bambu;
 export const span = (m) => { m = Math.max(0, Math.round(m)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} u${m % 60 ? ` ${m % 60} min` : ''}`; };
 export const at = (d) => { const time = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('nl-NL', { weekday: 'long' })} ${time}`; };
 
 export function job() {
+  const off = last()?.t ?? null; // tijd van de laatste gegevens, alleen als de printer offline is
   const status = text('status'), stage = text('stage'), active = ['running', 'pause', 'prepare', 'slicing'].includes(status), left = num('left'), unit = raw('left')?.attributes?.unit_of_measurement, start = date('start'), end = date('end');
-  const bad = ['fault', 'hms'].some((k) => text(k) === 'on'), took = start && end && end > start ? (end - start) / 6e4 : null;
-  return { status, active, bad, start, end, text: status == null || status === 'unknown' ? 'Geen verbinding' : STATUS[status] ?? status, stage: !active ? null : STAGE[stage] ?? (/^paused_/.test(stage ?? '') ? 'Gepauzeerd' : STATUS[status]),
-    warn: bad || ['failed', 'pause'].includes(status), progress: num('progress'), layer: num('layer'), layers: num('layers'), left: active && left != null ? left * (MINUTES[unit] ?? 1) : null, spent: active && start ? Math.max(0, (Date.now() - start) / 6e4) : null, took: active ? null : took, name: text('name')?.replace(/_/g, ' ') ?? null };
+  const bad = !off && ['fault', 'hms'].some((k) => text(k) === 'on'), took = start && end && end > start ? (end - start) / 6e4 : null;
+  return { status, active, bad, start, end, off, was: STATUS[status] ?? status, text: off ? 'Offline' : status == null || status === 'unknown' ? 'Geen verbinding' : STATUS[status] ?? status, stage: !active ? null : STAGE[stage] ?? (/^paused_/.test(stage ?? '') ? 'Gepauzeerd' : STATUS[status]),
+    warn: bad || !off && ['failed', 'pause'].includes(status), progress: num('progress'), layer: num('layer'), layers: num('layers'), left: active && left != null ? left * (MINUTES[unit] ?? 1) : null, spent: active && start ? Math.max(0, ((off ?? Date.now()) - start) / 6e4) : null, took: active ? null : took, name: text('name')?.replace(/_/g, ' ') ?? null };
 }
 const degree = (k, goal) => { const v = num(k), g = num(goal); return v == null ? null : `${nl(v)} °C${g && Math.abs(g - v) >= 2 ? ` naar ${nl(g)}` : ''}`; };
 export const tiles = () => { const j = job(), tray = text('tray'); return { nozzle: degree('nozzle', 'nozzleGoal'), bed: degree('bed', 'bedGoal'), layer: !j.active || j.layer == null ? null : `${nl(j.layer)}${j.layers ? ` van ${nl(j.layers)}` : ''}`, tray: tray === 'none' ? 'Geen' : tray }; };
 const HEX = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i;
 export function boxes() { // elke AMS met temperatuur, vocht en vier plekken voor filament
-  const get = (x) => (session.live ? ok(session.raw[x]) : typeof x === 'object' ? x : { state: x });
+  const get = (x) => (session.live ? ok(of(x)) : typeof x === 'object' ? x : { state: x });
   return (session.live ? session.bambu?.ams ?? [] : DEMO_AMS).map((a) => ({ name: a.name, temp: get(a.temp)?.state ?? null, humidity: get(a.humidity)?.state ?? null, trays: a.trays.map((t) => {
     const s = get(t), x = s?.attributes ?? {}; if (!s) return { gone: true }; if (x.empty) return { empty: true };
     const colors = [x.color, ...(x.cols ?? [])].filter((c, i, l) => HEX.test(c ?? '') && l.indexOf(c) === i).map((c) => c.slice(0, 7)); return { name: x.name || s.state, active: !!x.active, colors, remain: x.remain_enabled !== false && x.remain >= 0 ? Math.min(100, x.remain) : null };
@@ -71,8 +76,8 @@ async function look(id, key, from, to) {
   busy = false; notify();
 }
 export function printEnergy() { // kWh, of null als het niet bekend is
-  if (!session.live) return 0.07; const { active, start, end } = job(), id = linkOf(TOTAL), to = active ? null : end; if (!id || !start || (!active && !(end > start && end <= Date.now()))) return null;
-  const key = `${id} ${+start} ${+to}`; if (!busy && session.link === 'ok' && (base.key !== key || Date.now() - base.at > (base.used == null ? 6e4 : active ? 6e5 : Infinity))) look(id, key, start, to);
+  if (!session.live) return 0.07; const { active, start, end, off } = job(), id = linkOf(TOTAL), to = !active ? end : off ? new Date(off) : null; if (!id || !start || (!active && !(end > start && end <= Date.now()))) return null;
+  const key = `${id} ${+start} ${+to}`; if (!busy && session.link === 'ok' && (base.key !== key || Date.now() - base.at > (base.used == null ? 6e4 : to ? Infinity : 6e5))) look(id, key, start, to);
   if (base.key !== key) return null; const now = entities[TOTAL]?.state; return base.stand != null && Number.isFinite(now) ? Math.max(0, now - base.stand) : base.used;
 }
 export function printCost() { // euro voor deze print, of null zonder prijs of verbruik
@@ -83,17 +88,19 @@ export const watt = (v) => (Math.abs(v) >= 1000 ? `${nl(v / 1000, 2)} kW` : `${n
 
 // ---------------------------------------------------------------- teksten
 export function brief() { // label in huis en rij in het kamerpaneel
-  const j = job(), w = power(); return [j.bad ? 'Melding' : j.status === 'running' && j.left != null ? `Nog ${span(j.left)}` : j.text, w != null && watt(w)].filter(Boolean).join(' · ');
+  const j = job(), w = power(); return [j.bad ? 'Melding' : !j.off && j.status === 'running' && j.left != null ? `Nog ${span(j.left)}` : j.text, w != null && watt(w)].filter(Boolean).join(' · ');
 }
 export function card() { // kaart op het hoofdscherm
-  const j = job(), w = power(), used = printEnergy(), run = j.status === 'running' && j.left != null, lines = [];
-  if (j.bad) lines.push('Kijk op de printer: er is een melding'); if (j.active) lines.push([j.progress != null && `${nl(j.progress)}%`, j.end && j.status !== 'pause' && `klaar om ${at(j.end)}`].filter(Boolean).join(', ')); else if (j.took) lines.push(`Laatste print ${span(j.took)}`);
-  if (w != null) lines.push(`${watt(w)} nu`); if (used != null) lines.push(`${nl(used, 2)} kWh ${j.active ? 'deze' : 'laatste'} print`);
-  return { big: run ? span(j.left) : j.text, small: run ? 'nog' : '', time: run, warn: j.warn, progress: j.active ? Math.max(0, Math.min(100, j.progress ?? 0)) : null, lines: lines.filter(Boolean) };
+  const j = job(), w = power(), used = printEnergy(), run = !j.off && j.status === 'running' && j.left != null, lines = [];
+  if (j.off) lines.push(`Laatste update ${brisk(j.off)}`);
+  if (j.bad) lines.push('Kijk op de printer: er is een melding'); if (j.active) lines.push([j.progress != null && `${j.off ? "Print was op " : ""}${nl(j.progress)}%`, !j.off && j.end && j.status !== 'pause' && `klaar om ${at(j.end)}`].filter(Boolean).join(', ')); else if (j.took) lines.push(`Laatste print ${span(j.took)}`);
+  if (w != null) lines.push(`${watt(w)} nu`); if (used != null) lines.push(`${nl(used, 2)} kWh ${j.active && !j.off ? 'deze' : 'laatste'} print`);
+  return { big: run ? span(j.left) : j.text, small: run ? 'nog' : '', time: run, warn: j.warn, progress: j.active && !j.off ? Math.max(0, Math.min(100, j.progress ?? 0)) : null, lines: lines.filter(Boolean) };
 }
+export const since = (j) => (j.off ? `Laatste update: ${stamp(j.off)}. Stand toen: ${j.was}` : '');
 export function details() {
   const j = job(), w = power(), used = printEnergy(), eur = printCost(), v = (k, name, f) => { const n = num(k); return n ? [[name, f(n)]] : []; }; // 0 betekent dat de printer het niet doorgeeft
-  return [['Tijd en stroom', [j.active ? ['Al bezig', j.spent == null ? null : span(j.spent)] : ['Laatste print duurde', j.took == null ? null : span(j.took)], ['Stroomverbruik nu', w == null ? null : watt(w)], [j.active ? 'Stroom voor deze print' : 'Stroom voor de laatste print', used == null ? null : `${nl(used, 2)} kWh`], [j.active ? 'Kosten van deze print' : 'Kosten van de laatste print', used == null ? null : eur == null ? 'Geen prijs ingevuld' : euro(eur)], ...v('hours', 'Geprint in totaal', (n) => `${nl(n)} uur`)]],
+  return [['Tijd en stroom', [j.active ? [j.off ? 'Was bezig' : 'Al bezig', j.spent == null ? null : span(j.spent)] : ['Laatste print duurde', j.took == null ? null : span(j.took)], ['Stroomverbruik nu', w == null ? null : watt(w)], [j.active ? 'Stroom voor deze print' : 'Stroom voor de laatste print', used == null ? null : `${nl(used, 2)} kWh`], [j.active ? 'Kosten van deze print' : 'Kosten van de laatste print', used == null ? null : eur == null ? 'Geen prijs ingevuld' : euro(eur)], ...v('hours', 'Geprint in totaal', (n) => `${nl(n)} uur`)]],
     ['Instellingen van de print', [['Snelheid', SPEED[text('speed')] ?? text('speed')], ...v('weight', 'Gewicht', (n) => `${nl(n, 1)} gram`), ...v('length', 'Lengte filament', (n) => `${nl(n, 1)} meter`)]]];
 }
 export function bambuCharts() {

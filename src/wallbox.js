@@ -59,8 +59,13 @@ function turnCost(used) { // euro, of null als het nog niet bekend is
 }
 
 // ---------------------------------------------------------------- venster
+export function goneSince({ since }) { // 'Geeft niets door sinds 09:12'
+  if (!since) return 'Geeft nu niets door'; const d = new Date(since), hm = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  return `Geeft niets door sinds ${d.toDateString() === new Date().toDateString() ? '' : `${d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })} `}${hm}`;
+}
 function headline() {
   const ev = charger(), used = kwh('session'), eur = turnCost(used); if (!ev) return 'De laadpaal geeft nu niets door.';
+  if (ev.gone) return `${goneSince(ev)}. De grafieken laten zien wat eerder is gemeten.`;
   if (ev.byCar) return `Laadt met ${nl(ev.kw, 1)} kW. Gemeten door de Tesla, de laadpaal geeft niets door.`;
   return [ev.busy && ev.kw != null ? `Laadt met ${nl(ev.kw, 1)} kW` : ev.text, used ? `${nl(used, 1)} kWh deze beurt${eur == null ? '' : `, ${euro(eur)}`}` : null].filter(Boolean).join(' · ');
 }
@@ -68,7 +73,7 @@ function facts() {
   const ev = charger(), used = kwh('session'), eur = turnCost(used), total = kwh('total'), wifi = num('wifi'); if (used) measure(used);
   const phase = (n) => { const v = num(`v${n}`), a = num(`i${n}`); return v === null && a === null ? null : [v !== null && `${nl(v)} V`, a !== null && `${nl(a, 1)} A`].filter(Boolean).join(' · '); }, yes = (k, on, off) => ({ on, off })[text(k)] ?? null;
   return [
-    ['Laden', [['Status', ev?.text ?? null, ev?.error], ['Auto aangesloten', yes('car', 'Ja', 'Nee')], ['Welke auto laadt', !ev?.busy ? null : { tesla: 'Tesla', cupra: 'Cupra' }[knownCar()] ?? 'Niet bekend'], ['Vermogen nu', ev?.kw == null ? null : `${nl(ev.kw, 1)} kW`], ['Geladen deze beurt', used === null ? null : `${nl(used, 1)} kWh`], ['Kosten deze beurt', !used ? null : !tariffs.list.length ? 'Geen prijs ingevuld' : eur == null ? null : euro(eur)], ['Geladen in totaal', total === null ? null : `${nl(total)} kWh`]]],
+    ['Laden', [['Status', ev?.text ?? null, ev?.error || ev?.gone], ['Auto aangesloten', yes('car', 'Ja', 'Nee')], ['Welke auto laadt', !ev?.busy ? null : { tesla: 'Tesla', cupra: 'Cupra' }[knownCar()] ?? 'Niet bekend'], ['Vermogen nu', ev?.kw == null ? null : `${nl(ev.kw, 1)} kW`], ['Geladen deze beurt', used === null ? null : `${nl(used, 1)} kWh`], ['Kosten deze beurt', !used ? null : !tariffs.list.length ? 'Geen prijs ingevuld' : eur == null ? null : euro(eur)], ['Geladen in totaal', total === null ? null : `${nl(total)} kWh`]]],
     ['Stroom', [['Laadstroom', amount('amps', 'A', 1)], ['Fase 1', phase('a')], ['Fase 2', phase('b')], ['Fase 3', phase('c')], ['Netspanning', amount('volt', 'V')], ['Netfrequentie', amount('hz', 'Hz', 2)]]],
     ['Laadpaal', [['Stroom naar de auto', yes('relay', 'Ingeschakeld', 'Uitgeschakeld')], ['Temperatuur stekker', amount('handle', '°C', 1)], ['Temperatuur printplaat', amount('board', '°C', 1)], ['Temperatuur processor', amount('chip', '°C', 1)], ['Wifi-signaal', wifi === null ? null : `${wifi >= -60 ? 'Goed' : wifi >= -70 ? 'Matig' : 'Zwak'} (${nl(wifi)} dBm)`]]],
   ];

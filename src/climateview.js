@@ -1,5 +1,5 @@
 // Ronde thermostaat (in het kamerpaneel en groot in een venster) met alle standen en de geschiedenis.
-import { entities, call, session, subscribe } from './store.js';
+import { entities, call, session, subscribe, guardOf } from './store.js';
 import { MODE, modeName, titleOf, roomName, doing, busy, choicesOf, limits, history } from './climate.js';
 import { node } from './solarview.js';
 
@@ -12,6 +12,7 @@ const I = {
   fan: svg('<circle cx="12" cy="12" r="1.600"/><path d="M12 10.400c-2.500-2-2.500-6.900.6-6.900 3 0 3 3.900.6 6.900M13.600 12c2-2.500 6.900-2.500 6.900.6 0 3-3.900 3-6.900.6M12 13.600c2.500 2 2.500 6.900-.6 6.900-3 0-3-3.900-.6-6.900M10.400 12c-2 2.500-6.900 2.500-6.900-.6 0-3 3.900-3 6.900-.6"/>'),
   auto: svg('<path d="M4 12a8 8 0 0 1 13.700-5.600L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 0 1-13.700 5.600L4 15.500M4 20v-4.500h4.500"/>'),
   updown: svg('<path d="M12 4v16M8.500 7.500 12 4l3.500 3.500M8.500 16.500 12 20l3.500-3.500"/>'), sides: svg('<path d="M4 12h16M7.500 8.500 4 12l3.500 3.500M16.500 8.500 20 12l-3.500 3.500"/>'),
+  lock: svg('<rect x="5.500" y="11" width="13" height="9" rx="2"/><path d="M8.500 11V7.500a3.500 3.500 0 0 1 7 0V11"/>'),
   star: svg('<path d="m12 4 2.400 5 5.600.700-4 3.900 1 5.400-5-2.700L7 19l1-5.400-4-3.900 5.600-.7L12 4Z"/>'), temp: svg('<path d="M14 14.500V5a2 2 0 1 0-4 0v9.500a4 4 0 1 0 4 0Z"/>'), next: svg('<path d="m9 6 6 6-6 6"/>'),
 };
 const nl = (v, n = 1) => (v == null ? '–' : Number(v).toLocaleString('nl-NL', { minimumFractionDigits: n, maximumFractionDigits: n }));
@@ -28,7 +29,8 @@ export const dialHtml = (id, big) => `<div class="dial" data-dial="${id}">
     <${big ? 'div' : `button data-climate="${id}" aria-haspopup="dialog"`} class="dial-mid"><span class="does"></span><span class="set"></span><span class="is"></span></${big ? 'div' : 'button'}>
     <svg class="grip" viewBox="0 0 240 200" tabindex="0" role="slider" aria-label="${titleOf(id)}, gewenste temperatuur"><path class="ring" d="${ARC}"/></svg>
     <div class="dial-step"><button data-temp="${id}" data-step="-0.5" aria-label="Kouder">−</button><button data-temp="${id}" data-step="0.5" aria-label="Warmer">+</button></div></div>
-  <div class="modes" role="group" aria-label="Modus"></div></div>`;
+  <div class="modes" role="group" aria-label="Modus"></div>
+  <div class="guard" hidden>${I.lock}<span>Kinderslot<small>Blokkeert de knoppen op de radiator (LC)</small></span><b></b><button class="switch" role="switch" data-guard="${guardOf(id)}" aria-label="Kinderslot"></button></div></div>`;
 
 function paint(el) {
   const id = el.dataset.dial, e = entities[id]; if (!e) return;
@@ -47,6 +49,8 @@ function paint(el) {
   grip.classList.toggle('none', set == null); el.querySelectorAll('[data-temp]').forEach((b) => { b.disabled = set == null; });
   const modes = $('.modes'), list = a.hvac_modes ?? [], key = list.join();
   if (modes.shown !== key) { modes.shown = key; modes.hidden = list.length < 2; modes.innerHTML = list.map((m) => `<button data-hvac="${esc(m)}" aria-label="${esc(modeName(m))}" title="${esc(modeName(m))}">${I[MODE[m]?.[2]] ?? I.auto}</button>`).join(''); }
+  const g = entities[guardOf(id)], row = $('.guard'), sw = row.querySelector('button'), known = ['on', 'off'].includes(g?.state); row.hidden = !g;
+  if (g) { row.querySelector('b').textContent = known ? (g.state === 'on' ? 'Aan' : 'Uit') : 'Niet bereikbaar'; sw.setAttribute('aria-checked', String(g.state === 'on')); sw.disabled = !known; }
   modes.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.hvac === e.state)));
 }
 export const paintDials = (root) => root.querySelectorAll('[data-dial]').forEach(paint);
@@ -72,7 +76,7 @@ export function bindDials(root) {
     const g = e.target.closest('.grip'), way = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (!g || !way) return; e.preventDefault();
     const id = g.closest('[data-dial]').dataset.dial, a = entities[id].attributes, { min, max, step } = limits(a); if (a.temperature != null) call('set_temperature', id, { temperature: Math.min(max, Math.max(min, a.temperature + way * step)) });
   });
-  root.addEventListener('click', (e) => { const b = e.target.closest('[data-hvac]'); if (b && b.getAttribute('aria-pressed') !== 'true') call('set_hvac_mode', b.closest('[data-dial]').dataset.dial, { hvac_mode: b.dataset.hvac }); });
+  root.addEventListener('click', (e) => { const s = e.target.closest('[data-guard]'); if (s) return call('toggle', s.dataset.guard); const b = e.target.closest('[data-hvac]'); if (b && b.getAttribute('aria-pressed') !== 'true') call('set_hvac_mode', b.closest('[data-dial]').dataset.dial, { hvac_mode: b.dataset.hvac }); });
 }
 
 // ---------------------------------------------------------------- het venster

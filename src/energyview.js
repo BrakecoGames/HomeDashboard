@@ -18,6 +18,7 @@ export function makeEnergy(close, prices) {
     <div class="pane" data-pane="use"><div class="units seven" role="group" aria-label="Periode">${PERIODS.map(([k, n]) => `<button data-span="${k}">${n}</button>`).join('')}</div>
     <div class="units scopes" role="group" aria-label="Kamers" hidden></div>
     <div class="light flip" hidden><button class="switch" role="switch" data-flip></button><span></span><b></b></div>
+    <div class="light knobs" hidden></div>
     <p class="about"></p><p class="hint" id="energy-note" role="status"></p><div class="graphs"></div><div class="facts-list" hidden></div><a class="site" target="_blank" rel="noopener noreferrer" hidden></a></div><div class="pane" data-pane="cost" hidden></div></div>`;
   document.body.append(el);
   const box = el.querySelector('.graphs'), note = el.querySelector('#energy-note'), about = el.querySelector('.about'), flip = el.querySelector('.flip'), site = el.querySelector('.site');
@@ -219,7 +220,7 @@ export function makeEnergy(close, prices) {
       if (key !== layout) { build(page.cards); layout = key; }
       try { known = await knownStats(); } catch { /* dan alleen losse metingen */ } if (me !== run) return;
       const ok = await Promise.all(charts.map((c) => fill(c, me))); if (me !== run) return; unsure = ok.filter((x) => !x).length;
-      note.textContent = [!session.live && 'Dit is een voorbeeld met nepdata.', !page.cards.length && (only ? 'Er is nog geen meter gekoppeld.' : 'Op de energiepagina in Home Assistant staan geen grafieken.'), page.skipped.length && `Niet te tonen in deze app: ${page.skipped.join(', ')}.`, unsure && 'Niet alles kon worden opgehaald.', !tariffs.list.length && page.cards.some((c) => c.price) && 'Vul bij de instellingen je energieprijzen in om ook de kosten te zien.'].filter(Boolean).join(' ');
+      note.textContent = [!session.live && 'Dit is een voorbeeld met nepdata.', !page.cards.length && (only ? only.none ?? 'Er is nog geen meter gekoppeld.' : 'Op de energiepagina in Home Assistant staan geen grafieken.'), page.skipped.length && `Niet te tonen in deze app: ${page.skipped.join(', ')}.`, unsure && 'Niet alles kon worden opgehaald.', !tariffs.list.length && page.cards.some((c) => c.price) && 'Vul bij de instellingen je energieprijzen in om ook de kosten te zien.'].filter(Boolean).join(' ');
     } catch (e) {
       if (me !== run) return; charts.forEach((c) => c.root.classList.remove('busy'));
       note.textContent = only ? 'De gegevens konden niet worden opgehaald. Is er verbinding met Home Assistant?' : e?.code === 'config_not_found' ? 'De energiepagina is niet gevonden in Home Assistant. Is het adres van de pagina veranderd?' : 'De energiepagina kon niet worden opgehaald. Is er verbinding met Home Assistant?';
@@ -258,11 +259,12 @@ export function makeEnergy(close, prices) {
     if (told !== html) { told = html; list.innerHTML = html; list.hidden = !html; }
   };
   // Stekker die ook geschakeld kan worden.
-  const power = () => { const s = only?.toggle && entities[only.toggle]?.state; flip.hidden = !s; if (!s) return; flip.querySelector('button').setAttribute('aria-checked', String(s === 'on')); flip.querySelector('b').textContent = s === 'on' ? 'Aan' : s === 'off' ? 'Uit' : 'Niet bereikbaar'; };
+  const knobs = el.querySelector('.knobs');
+  const power = () => { if (only?.knobs) only.knobs(knobs); else knobs.hidden = true; const s = only?.toggle && entities[only.toggle]?.state; flip.hidden = !s; if (!s) return; flip.querySelector('button').setAttribute('aria-checked', String(s === 'on')); flip.querySelector('b').textContent = s === 'on' ? 'Aan' : s === 'off' ? 'Uit' : 'Niet bereikbaar'; };
   subscribe(() => { if (el.open) { power(); if (only?.facts) tell(); } });
   function setup(one) {
     only = one ? { skipped: [], ...one } : null; span = one?.span ?? 'nu'; at = null; layout = ''; mark(); note.textContent = 'Grafieken ophalen…';
-    el.querySelector('h2').textContent = one?.title ?? 'Energie'; el.querySelector('.units.two').hidden = !!one;
+    el.querySelector('h2').textContent = one?.title ?? 'Energie'; el.querySelector('.units.two').hidden = !!one; el.querySelector('.units.seven').hidden = one?.cards.length === 0;
     const s = el.querySelector('.scopes'); s.hidden = !one?.scopes; s.replaceChildren(...(one?.scopes ?? []).map(([name], i) => { const b = document.createElement('button'); b.textContent = name; b.dataset.scope = i; b.setAttribute('aria-pressed', String(i === one.scope)); return b; })); s.querySelector('[aria-pressed=true]')?.focus();
     site.hidden = !one?.link; if (one?.link) { site.textContent = one.link.text; site.href = one.link.url; } tell(); flip.querySelector('span').textContent = one?.title ?? ''; flip.querySelector('button').setAttribute('aria-label', one?.title ?? ''); power();
     refresh();

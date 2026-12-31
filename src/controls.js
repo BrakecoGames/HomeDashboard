@@ -10,7 +10,7 @@ export class HouseControls {
     this.camera = camera; this.el = el; this.onChange = onChange;
     this.goal = { theta: 0.6, phi: 0.9, r: 18, x: 0, y: 1, z: 0 };
     this.now = { ...this.goal };
-    this.limits = { rMin: 5, rMax: 52, phiMin: 0.12, phiMax: 1.5 };
+    this.limits = { rMin: 5, rMax: 52, phiMin: 0.12, phiMax: 1.5, xMin: -9 }; // xMin: buiten verder naar links, tot de laadpaal bij de speeltuin
     this.pointers = new Map();
     this.moved = 0;
     for (const node of [el, overlay]) {
@@ -44,7 +44,7 @@ export class HouseControls {
   pan(dx, dy) {
     const g = this.goal, s = 2 * g.r * Math.tan(this.camera.fov * Math.PI / 360) / this.el.clientHeight;
     const sin = Math.sin(g.theta), cos = Math.cos(g.theta), fy = dy * s / Math.max(0.35, Math.cos(g.phi));
-    g.x = clamp(g.x - dx * s * cos - fy * sin, -9, 9);
+    g.x = clamp(g.x - dx * s * cos - fy * sin, this.limits.xMin, 9);
     g.z = clamp(g.z + dx * s * sin - fy * cos, -22, 12); // tot voorbij de sloot
     this.onChange();
   }

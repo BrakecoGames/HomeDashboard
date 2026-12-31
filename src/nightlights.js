@@ -41,10 +41,13 @@ export function nightLights(next, M) {
   for (const x of [15.595, 16.305]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 1.83), room); m.position.set(x, 1.245, FRONT + 0.085); g.add(m); }
 
   // --- straatlantaarn: kelk van glas onder een platte ronde kap
-  const lamp = bulbMat('#d9d2c0', '#ffc35a', 2.2), LX = -7.4, LZ = 6.75;
+  const lamp = bulbMat('#d9d2c0', '#ffc35a', 2.2);
+  for (const [LX, LZ, pole] of [[-7.4, 6.75, false], [-28.9, 6.6, true]]) { // de tweede staat bij de parkeervakken van de speeltuin
+  if (pole) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 4.55, 14), M.pergola); m.position.set(LX, 2.02, LZ); m.castShadow = true; g.add(m); }
   const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.09, 0.42, 20), lamp); cup.position.set(LX, 4.5, LZ); g.add(cup);
   for (const [r0, r1, h, y] of [[0.29, 0.31, 0.035, 4.73], [0.08, 0.27, 0.05, 4.77]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, 24), M.pergola); m.position.set(LX, y, LZ); m.castShadow = true; g.add(m); }
   pool('#ffb550', 0.5, LX, 4.5, LZ + 0.24, 1.7, 1.7, false); pool('#ff9c3a', 0.16, LX, -0.1, LZ, 9, 9);
+  }
 
   if (XMAS) {
     const first = g.children.length;

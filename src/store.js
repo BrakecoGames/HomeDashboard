@@ -1,26 +1,28 @@
 // Alle apparaten, in dezelfde vorm als Home Assistant ({state, attributes}).
 // Zonder koppeling gevuld met NEPDATA. Met koppeling (ha.js) staan hier alleen echte waarden:
 // wat niet gekoppeld of onbereikbaar is, ontbreekt, en wordt nooit met nepdata aangevuld.
-import { LAMPS, ROOMS, CAMERAS, PLUGS, APPLIANCES } from './plan.js';
+import { LAMPS, ROOMS, CAMERAS, PLUGS, APPLIANCES, DOORS } from './plan.js';
+import { FAVORITES, known } from './favorites.js';
 import { SLOTS } from './slots.js';
 
 const listeners = new Set();
 export const entities = {};
 // live: gekoppeld. link: demo | bezig | ok | weg. map: plek in huis -> apparaat in HA. control: bedienen toegestaan. away: buitenshuis geopend, dan nooit bedienen.
 // version loopt op als er plekken bijkomen of verdwijnen, dan bouwt het scherm zich opnieuw op.
-export const session = { live: false, link: 'demo', map: {}, raw: {}, control: false, away: false, version: 0, tesla: {}, gadgets: {}, kin: {}, wallbox: {}, earlier: {}, bambu: null, send: null, ask: null, follow: null, base: '' };
+export const session = { live: false, link: 'demo', map: {}, raw: {}, control: false, away: false, version: 0, tesla: {}, gadgets: {}, kin: {}, wallbox: {}, earlier: {}, guards: {}, bambu: null, send: null, ask: null, follow: null, base: '' };
 export const hooks = { toast: () => {}, carCharging: () => null, carPlugged: () => null, printer: () => {}, printerIds: () => [] }; // carCharging: laadvermogen volgens de Tesla zelf, carPlugged: hangt hij thuis aan de lader (tesla.js)
 
 const add = (id, state, attributes = {}) => { entities[id] = { state, attributes }; };
 
-const on = ['light.tractor', 'light.vitrinekast', 'light.vakkenkast', 'light.wolk', 'light.lichtpanelen', 'light.ledstrip', 'light.zolder', 'light.wasruimte', 'light.kerstboom', 'light.kerstboom_slaapkamer2', 'light.kerstboom_zolderkamer', 'light.aanbouw', 'light.woonkamer', 'light.eettafel', 'light.keuken', 'light.hal', 'light.slaapkamer', 'light.overloop', 'light.badkamer', 'light.slaapkamer_2', 'light.inloopkast', 'light.zolderkamer', 'light.voordeur'];
-for (const id of Object.keys(LAMPS)) add(id, on.includes(id) ? 'on' : 'off', { brightness: on.includes(id) ? 200 : 180, ...(LAMPS[id].plug && { dim: false, brightness: 255 }), ...(LAMPS[id].colors && { colorful: true, temps: true }) });
+const on = ['light.tractor', 'light.tuinspots', 'light.vitrinekast', 'light.vakkenkast', 'light.wolk', 'light.lichtpanelen', 'light.ledstrip', 'light.zolder', 'light.wasruimte', 'light.kerstboom', 'light.kerstboom_slaapkamer2', 'light.kerstboom_zolderkamer', 'light.woonkamer', 'light.eettafel', 'light.keuken', 'light.hal', 'light.slaapkamer', 'light.overloop', 'light.badkamer', 'light.slaapkamer_2', 'light.inloopkast', 'light.zolderkamer', 'light.voordeur'];
+for (const id of Object.keys(LAMPS)) add(id, on.includes(id) ? 'on' : 'off', { brightness: on.includes(id) ? 200 : 180, ...(LAMPS[id].plug && { dim: false, brightness: 255 }), ...(LAMPS[id].colors && { colorful: true, temps: true }), ...(FAVORITES[id] && { effects: known(id, FAVORITES[id].map((f) => f.name)) }) });
 const climate = { woonkamer: [20.8, 47, 21], keuken: [21.2, 49], hal: [18.9, 51], slaapkamer1: [18.2, 53, 18], slaapkamer2: [18.6, 52, 18.5], badkamer: [21.4, 61, 21], zolderkamer: [19.5, 48], zolder: [18.8, 50], gameroom: [20.1, 46], kast: [22.3, 41] };
 for (const [room, [t, h, set]] of Object.entries(climate)) {
   add(`sensor.${room}_temperatuur`, t);
   add(`sensor.${room}_vocht`, h);
   if (set) add(`climate.${room}`, 'heat', { temperature: set, current_temperature: t, hvac_modes: ['off', 'heat'], hvac_action: t < set ? 'heating' : 'idle', min_temp: 4, max_temp: 35 });
 }
+add('switch.kinderslot_slaapkamer2', 'off');
 for (const [room, state] of [['woonkamer', 'off'], ['slaapkamer1', 'off'], ['zolderkamer', 'heat']]) add(`climate.airco_${room}`, state, { temperature: 20, current_temperature: climate[room][0], min_temp: 10, max_temp: 31, target_temp_step: 0.5, hvac_modes: ['off', 'heat', 'dry', 'cool', 'fan_only', 'heat_cool'], fan_modes: ['auto', '1', '2', '3', '4'], fan_mode: 'auto', swing_modes: ['auto', '1_up', '2', '3', '4', '5_down', 'swing'], swing_mode: 'auto', swing_horizontal_modes: ['auto', '1_left', '2', '3', '4', '5_right', 'split', 'swing'], swing_horizontal_mode: 'auto' });
 for (const room of ['slaapkamer2', 'zolderkamer']) add(`cover.${room}`, 'open', { current_position: 100 });
 add('lock.voordeur', 'locked');
@@ -33,7 +35,7 @@ add('sensor.laadpaal_status', 'charging');
 add('sensor.laadpaal_sessie', 12.6); add('sensor.laadpaal_energie', 3184.2);
 add('sensor.tesla_accu', 64);
 add('sensor.cupra_accu', 48);
-add('sensor.stekker_gamepc', 212); add('sensor.stekker_printer', 96); add('sensor.stekker_printer_energie', 58.3); add('sensor.stekker_droger', 1.4); add('sensor.stekker_ventilator', 38); add('sensor.stekker_server', 9.5); add('sensor.stekker_server_energie', 74.5);
+add('sensor.stekker_gamepc', 212); add('sensor.stekker_printer', 96); add('sensor.stekker_printer_energie', 58.3); add('sensor.stekker_droger', 1.4); add('sensor.stekker_ventilator', 38); add('sensor.stekker_server', 9.5); add('sensor.stekker_server_energie', 74.5); add('sensor.server_temperatuur', 25.9); add('sensor.server_vocht', 45);
 add('sensor.stekker_compressor', 0); add('sensor.stekker_compressor_energie', 1.2); add('sensor.stekker_filterpomp', 124); add('sensor.stekker_filterpomp_energie', 41.8); add('sensor.stekker_warmtepomp', 860); add('sensor.stekker_warmtepomp_energie', 96.4); add('sensor.stekker_fietsladers', 142); add('sensor.stekker_fietsladers_energie', 12.6); add('switch.stekker_fietsladers', 'on');
 for (const [k, w, kwh] of [['voeten', 0, 18.4], ['vloerpomp', 34, 9.7], ['slinger', 6.2, 1.9]]) if (PLUGS[`sensor.stekker_${k}`]) { add(`sensor.stekker_${k}`, w); add(`sensor.stekker_${k}_energie`, kwh); }
 add('sensor.stekker_gamepc_energie', 214.6); add('sensor.stekker_droger_energie', 21.3); add('sensor.stekker_ventilator_energie', 131.2);
@@ -50,7 +52,9 @@ const PLUG = { booting: 'Start op', not_connected: 'Geen auto aangesloten', conn
 export function charger() {
   const p = entities['sensor.laadpaal'], s = entities['sensor.laadpaal_status'];
   if (!p && !s) { // de laadpaal geeft niets door: laadt de Tesla thuis, dan telt wat de auto zelf meet
-    const own = (session.map['sensor.laadpaal'] || session.map['sensor.laadpaal_status']) && hooks.carCharging(); return own ? { kw: own.kw, busy: true, text: 'Laadt', error: false, byCar: true } : null;
+    const real = session.live && (linkOf('sensor.laadpaal') ?? linkOf('sensor.laadpaal_status')); if (!real) return null;
+    const own = hooks.carCharging(); if (own) return { kw: own.kw, busy: true, text: 'Laadt', error: false, byCar: true };
+    return { kw: null, busy: false, text: 'Geen verbinding', error: false, gone: true, since: Date.parse(session.raw[real]?.last_changed) || null }; // blijft in beeld, zodat je de geschiedenis kunt bekijken
   }
   const busy = p ? p.state > 0.1 : ['charging', 'charging_reduced'].includes(s.state);
   let text = s ? PLUG[s.state] ?? s.state : null;
@@ -108,7 +112,7 @@ function convert(slot, s) {
   if (kind === 'light') { // een onbereikbare lamp blijft zichtbaar, maar brandt niet
     if (gone) return { state: 'unavailable', attributes: { dim: false } };
     const a = s.attributes, modes = a.supported_color_modes ?? [], dim = modes.some((m) => m !== 'onoff');
-    return { state: s.state === 'on' ? 'on' : 'off', attributes: { brightness: a.brightness ?? 255, dim, color: COLOR_MODES.includes(a.color_mode) ? a.rgb_color : undefined, white: a.rgb_color ?? undefined, colorful: modes.some((m) => COLOR_MODES.includes(m)), temps: modes.includes('color_temp'), kelvin: a.color_mode === 'color_temp' ? a.color_temp_kelvin : undefined, range: [a.min_color_temp_kelvin ?? 2000, a.max_color_temp_kelvin ?? 6500] } };
+    return { state: s.state === 'on' ? 'on' : 'off', attributes: { brightness: a.brightness ?? 255, dim, color: COLOR_MODES.includes(a.color_mode) ? a.rgb_color : undefined, white: a.rgb_color ?? undefined, colorful: modes.some((m) => COLOR_MODES.includes(m)), temps: modes.includes('color_temp'), kelvin: a.color_mode === 'color_temp' ? a.color_temp_kelvin : undefined, range: [a.min_color_temp_kelvin ?? 2000, a.max_color_temp_kelvin ?? 6500], ...(FAVORITES[slot] && { effects: known(slot, a.effect_list ?? []), effect: a.effect || undefined }) } };
   }
   if (kind === 'camera') return { state: gone ? 'unavailable' : s.state, attributes: {} };
   if (kind === 'switch') return { state: gone ? 'unavailable' : s.state, attributes: {} };
@@ -134,13 +138,22 @@ function convert(slot, s) {
   return { state: s.state, attributes: { ...s.attributes } };
 }
 
+// Kinderslot van een thermostaat: hoort bij hetzelfde apparaat in Home Assistant (session.guards), dus nooit een andere schakelaar.
+export const guardOf = (id) => id.replace(/^climate\./, 'switch.kinderslot_');
 const applianceAt = (slot) => Object.entries(APPLIANCES).find(([, a]) => a.slot === slot);
 // Welk apparaat hoort bij een plek: zelf gekozen, of vanzelf gevonden als er precies één past.
+const WALL = { 'sensor.laadpaal': 'power', 'sensor.laadpaal_status': 'status', 'sensor.laadpaal_sessie': 'session' }, silent = (id) => !session.raw[id] || ['unavailable', 'unknown'].includes(session.raw[id].state);
 export function linkOf(slot) {
+  const wall = session.map['sensor.laadpaal'] && session.wallbox[WALL[slot]]; // staat er nog een oude meter ingesteld die niets meer doorgeeft, neem dan de laadpaal zelf
+  if (wall && (!session.map[slot] || (silent(session.map[slot]) && !silent(wall)))) return wall;
   if (session.map[slot]) return session.map[slot];
+  if (slot.startsWith('switch.kinderslot_')) return session.guards[session.map[slot.replace('switch.kinderslot_', 'climate.')]];
   if (slot === 'sensor.tesla_accu') return session.tesla.level; // komt vanzelf mee met de koppeling van Tesla
   const own = applianceAt(slot); if (own) { const [word, { tail, mark }] = own, like = new RegExp(`^sensor\\.(\\w+_)?${word}${tail}$`), l = Object.keys(session.raw).filter((id) => like.test(id) && session.raw[id].attributes.options?.includes(mark)); return l.length === 1 ? l[0] : undefined; }
   const flip = Object.values(PLUGS).find((x) => x.toggle === slot); if (flip) return session.raw[flip.real] ? flip.real : undefined;
+  const near = Object.values(PLUGS).find((x) => x.temp && [x.temp, x.damp].includes(slot)); if (near) { const l = Object.keys(session.raw).filter((id) => id.startsWith(near.auto) && session.raw[id].attributes.device_class === (slot === near.temp ? 'temperature' : 'humidity')); return l.length === 1 ? l[0] : undefined; }
+  if (LAMPS[slot]?.auto) { const l = Object.keys(session.raw).filter((id) => id.startsWith('light.') && id.includes(LAMPS[slot].auto)); return l.length === 1 ? l[0] : undefined; }
+  if (DOORS[slot]) { const w = DOORS[slot].auto, like = new RegExp(`[._]((${w})_deur|deur_(${w}))$`), l = w ? Object.keys(session.raw).filter((id) => id.startsWith('binary_sensor.') && like.test(id) && session.raw[id].attributes.device_class === 'door') : []; return l.length === 1 ? l[0] : undefined; }
   const p = Object.entries(PLUGS).find(([id, x]) => (x.auto && id === slot) || x.total === slot); if (!p) return undefined;
   if (!p[1].auto || (p[0] !== slot && session.map[p[0]])) { const now = p[0] !== slot && linkOf(p[0]), own = now ? meterOf(now).energy : undefined; if (own || !p[1].auto) return own; } // de teller hoort bij de gekozen stekker
   const kind = p[0] === slot ? 'power' : 'energy', hit = Object.keys(session.raw).filter((id) => id.startsWith(p[1].auto) && session.raw[id].attributes.device_class === kind && (kind === 'power' || !p[1].tail || id.endsWith(p[1].tail)));
@@ -174,6 +187,10 @@ export function rebuild() {
     const e = convert(id, session.raw[real]) ?? (PLUGS[id]?.stay || applianceAt(id) ? { state: 'unavailable', attributes: {} } : null);
     if (e) entities[id] = e; else delete entities[id];
   }
+  for (const id of Object.keys(entities).filter((x) => x.startsWith('climate.')).map(guardOf)) {
+    const s = session.raw[linkOf(id)]; if (!s) continue; if (hold[id] > now && entities[id]) { wait = Math.max(wait, hold[id] - now); continue; }
+    entities[id] = { state: s.state, attributes: {} };
+  }
   // Geen losse meter in de kamer, of geeft die niets door? Dan de meting van de thermostaat of airco.
   for (const room of Object.keys(ROOMS)) for (const src of [`climate.${room}`, `climate.airco_${room}`]) {
     const a = entities[src]?.attributes; if (!a) continue;
@@ -189,7 +206,7 @@ export function rebuild() {
 export function feed(raw) {
   const old = session.raw; session.raw = raw;
   const heads = Object.entries(APPLIANCES).flatMap(([word, a]) => { const l = linkOf(a.slot)?.split('.')[1]; return l ? [a.tail && l.endsWith(a.tail) ? l.slice(0, -a.tail.length) : l, word] : []; }), washing = heads.length ? Object.keys(raw).filter((id) => { const n = id.split('.')[1]; return heads.some((h) => n.startsWith(h)); }) : [];
-  const auto = [...Object.keys(raw).filter((id) => id.startsWith('sensor.weerstation_buren_')), ...washing, ...Object.values(session.tesla), ...Object.values(session.gadgets).flatMap((g) => Object.values(g)), ...hooks.printerIds(true), solarId(), ...Object.values(waterIds()), ...Object.entries(PLUGS).filter(([, p]) => p.auto).flatMap(([id, p]) => [linkOf(id), linkOf(p.total), p.toggle && linkOf(p.toggle)]), ...Object.values(PLUGS).filter((p) => !p.auto && p.total).map((p) => linkOf(p.total)), ...lampIds().map((id) => lampMeter(id)?.power)];
+  const auto = [...Object.values(session.guards), ...Object.keys(raw).filter((id) => id.startsWith('sensor.weerstation_buren_')), ...washing, ...['power', 'status', 'session', 'car'].map((k) => session.wallbox[k]), ...Object.values(session.tesla), ...Object.values(session.gadgets).flatMap((g) => Object.values(g)), ...hooks.printerIds(true), solarId(), ...Object.values(waterIds()), ...Object.entries(PLUGS).filter(([, p]) => p.auto).flatMap(([id, p]) => [linkOf(id), linkOf(p.total), p.toggle && linkOf(p.toggle), p.temp && linkOf(p.temp), p.damp && linkOf(p.damp)]), ...Object.values(PLUGS).filter((p) => !p.auto && p.total).map((p) => linkOf(p.total)), ...lampIds().map((id) => lampMeter(id)?.power), ...Object.keys(DOORS).map(linkOf), linkOf('light.trapkast')];
   if (Object.values(session.map).some((id) => raw[id] !== old[id]) || auto.some((id) => id && raw[id] !== old[id])) rebuild();
   else if (hooks.printerIds().some((id) => id && raw[id] !== old[id])) hooks.printer(); // temperaturen van de 3D-printer: alleen het venster bijwerken
 }
@@ -204,8 +221,8 @@ export function still(id) {
 
 // ---------------------------------------------------------------- bedienen
 function local(service, i, data) {
-  if (service === 'turn_on' && data.rgb_color) change(i, 'on', { color: data.rgb_color, kelvin: undefined });
-  else if (service === 'turn_on' && data.color_temp_kelvin) change(i, 'on', { color: undefined, white: undefined, kelvin: data.color_temp_kelvin });
+  if (service === 'turn_on' && data.rgb_color) change(i, 'on', { color: data.rgb_color, kelvin: undefined, effect: undefined });
+  else if (service === 'turn_on' && data.color_temp_kelvin) change(i, 'on', { color: undefined, white: undefined, kelvin: data.color_temp_kelvin, effect: undefined });
   else if (service === 'turn_on') change(i, i.startsWith('climate.') ? 'cool' : 'on', data);
   else if (service === 'turn_off') change(i, 'off');
   else if (service === 'set_hvac_mode') change(i, data.hvac_mode, { hvac_action: undefined });
@@ -222,7 +239,7 @@ function remote(service, slot, data) {
   // Het slot toont alleen wat Home Assistant zelf meldt, nooit een verwachting.
   if (domain !== 'lock') { local(service, slot, data); hold[slot] = Date.now() + (domain === 'climate' ? 5000 : 1500); } // een airco antwoordt via internet, dus trager
   if (service === 'set_cover_position' && !(e.attributes.supported_features & 4)) { service = data.position > 0 ? 'open_cover' : 'close_cover'; data = {}; }
-  const key = domain === 'climate' ? `${slot} ${service}` : data.rgb_color || data.color_temp_kelvin ? `${slot} kleur` : slot; // temperatuur en modus, en kleur en helderheid, zijn losse opdrachten
+  const key = domain === 'climate' ? `${slot} ${service}` : data.rgb_color || data.color_temp_kelvin || data.effect ? `${slot} kleur` : slot; // temperatuur en modus, en kleur of scène en helderheid, zijn losse opdrachten
   if (service === 'turn_off') { clearTimeout(timers[`${slot} kleur`]); }
   clearTimeout(timers[key]);
   // Schuiven en meerdere keren tikken: alleen de laatste stand versturen.
@@ -248,9 +265,9 @@ export function call(service, id, data = {}) {
 }
 
 export const SCENES = {
-  thuis: { name: 'Thuis', color: '#ffc37a', lights: { 'light.kerstboom': 200, 'light.aanbouw': 180, 'light.woonkamer': 200, 'light.eettafel': 200, 'light.keuken': 220, 'light.hal': 180, 'light.vitrinekast': 200, 'light.vakkenkast': 200, 'light.voordeur': 200 } },
+  thuis: { name: 'Thuis', color: '#ffc37a', lights: { 'light.kerstboom': 200, 'light.woonkamer': 200, 'light.eettafel': 200, 'light.keuken': 220, 'light.hal': 180, 'light.vitrinekast': 200, 'light.vakkenkast': 200, 'light.voordeur': 200 } },
   koken: { name: 'Koken', color: '#f4efe6', lights: { 'light.keuken': 255, 'light.eettafel': 255, 'light.woonkamer': 110 } },
-  film: { name: 'Film', color: '#7d8cff', lights: { 'light.kerstboom': 200, 'light.aanbouw': 50, 'light.woonkamer': 35 } },
+  film: { name: 'Film', color: '#7d8cff', lights: { 'light.kerstboom': 200, 'light.woonkamer': 35 } },
   slapen: { name: 'Slapen', color: '#5a6a8c', lights: { 'light.slaapkamer': 50, 'light.overloop': 40, 'light.voordeur': 90 } },
   uit: { name: 'Alles uit', color: '#3a3d42', lights: {} },
 };

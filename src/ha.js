@@ -9,6 +9,7 @@ import { findBambu, bambuIds } from './bambu.js';
 import { season, applySeason } from './season.js';
 import { tariffs, clean } from './tariffs.js';
 import { session, goLive, feed, rebuild, notify, hooks } from './store.js';
+import { LAMPS } from './plan.js';
 
 const KEY = { url: 'thuis.ha-adres', tokens: 'thuis.ha-toegang', map: 'thuis.koppeling', control: 'thuis.bedienen', tariffs: 'thuis.tarieven' };
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -54,6 +55,15 @@ export function setControl(on) { if (session.away) return; session.control = on;
 export async function saveMap(map) {
   session.map = map; write(KEY.map, map); rebuild();
   try { await conn.sendMessagePromise({ type: 'frontend/set_user_data', key: 'thuis_dashboard', value: { map } }); return true; } catch { return false; }
+}
+// Een lamp die kleur kan, hangt per ongeluk aan de schakelaar van iets anders. Staat er in Home Assistant precies één kleurenlamp
+// met zijn naam, dan nemen we die. Een schakelaar die alleen voor deze lamp gekozen is, blijft staan.
+function mend() {
+  for (const [slot, l] of Object.entries(LAMPS)) {
+    const now = session.map[slot]; if (!l.colors || !now?.startsWith('switch.') || Object.values(session.map).filter((id) => id === now).length < 2) continue;
+    const fit = Object.entries(session.raw).filter(([id, e]) => id.startsWith('light.') && `${id} ${e.attributes.friendly_name ?? ''}`.toLowerCase().includes(l.words) && e.attributes.supported_color_modes?.some((m) => ['hs', 'xy', 'rgb', 'rgbw', 'rgbww'].includes(m)));
+    if (fit.length === 1) { saveMap({ ...session.map, [slot]: fit[0][0] }); hooks.toast(`${l.name} is nu gekoppeld aan de kleurenlamp in Home Assistant.`); }
+  }
 }
 async function loadMap() {
   try { const r = await conn.sendMessagePromise({ type: 'frontend/get_user_data', key: 'thuis_dashboard' }); if (r?.value?.map) { write(KEY.map, r.value.map); return r.value.map; } } catch { /* dan de kopie op dit apparaat */ }
@@ -106,9 +116,10 @@ async function loadOwn() {
   try { const list = (await session.ask({ type: 'config/entity_registry/list_for_display' }))?.entities, found = findTesla(list), more = findGadgets(list), wall = findWallbox(list);
     const at = {}; for (const e of list ?? []) if (e.di && /^(switch|light|sensor)\./.test(e.ei)) (at[e.di] ??= []).push(e.ei); // welke metingen horen bij dezelfde stekker
     const kin = {}; for (const l of Object.values(at)) { const m = l.filter((x) => x.startsWith('sensor.')); if (m.length > 1 && l.length > m.length) for (const x of l) kin[x] = m; }
+    const guards = {}; for (const c of list ?? []) if (c.di && c.ei.startsWith('climate.')) { const own = list.filter((e) => e.di === c.di && e.tk === 'child_lock' && e.ei.startsWith('switch.')); if (own.length === 1) guards[c.ei] = own[0].ei; } // kinderslot van de thermostaat
     const devices = list?.some((e) => e.pl === 'bambu_lab' || e.pl === 'tesla_wall_connector') ? await session.ask({ type: 'config/device_registry/list' }).catch(() => []) : []; // alleen voor de naam van elke AMS en van de oude meter bij de laadpaal
     const maker = findBambu(list, devices), earlier = findEarlier(list, devices, wall);
-    if (JSON.stringify([found, more, maker, kin, wall, earlier]) === JSON.stringify([session.tesla, session.gadgets, session.bambu, session.kin, session.wallbox, session.earlier])) return; session.tesla = found; session.gadgets = more; session.bambu = maker; session.kin = kin; session.wallbox = wall; session.earlier = earlier; session.version++; rebuild(); } catch { /* bij de volgende verbinding opnieuw */ }
+    if (JSON.stringify([found, more, maker, kin, wall, earlier, guards]) === JSON.stringify([session.tesla, session.gadgets, session.bambu, session.kin, session.wallbox, session.earlier, session.guards])) return; session.tesla = found; session.gadgets = more; session.bambu = maker; session.kin = kin; session.wallbox = wall; session.earlier = earlier; session.guards = guards; session.version++; rebuild(); } catch { /* bij de volgende verbinding opnieuw */ }
 }
 
 const link = (state) => { if (session.link !== state) { session.link = state; notify(); } };
@@ -151,7 +162,7 @@ export async function start() {
   if (shared && applySeason(shared)) return false; // op een ander apparaat gekozen: opnieuw openen
   session.map = map;
   await new Promise((done) => subscribeEntities(conn, (raw) => { feed(raw); done(); }));
-  rebuild(); if (conn.connected) link('ok'); loadOwn();
+  rebuild(); if (conn.connected) link('ok'); loadOwn(); mend();
   // Een iPhone zet de verbinding stil in de achtergrond: bij terugkomen controleren of ze nog leeft.
   document.addEventListener('visibilitychange', async () => {
     if (document.hidden || !conn.connected) return;

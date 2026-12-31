@@ -1,5 +1,5 @@
 // Alles in het huis dat aan een apparaat van Home Assistant gekoppeld kan worden.
-import { ROOMS, LAMPS, CAMERAS, PLUGS, UNITS, APPLIANCES } from './plan.js';
+import { ROOMS, LAMPS, CAMERAS, PLUGS, UNITS, APPLIANCES, DOORS } from './plan.js';
 
 const HEAT = ['woonkamer', 'keuken', 'hal', 'slaapkamer1', 'slaapkamer2', 'badkamer', 'zolderkamer', 'zolder', 'gameroom'];
 const AIRCO = ['woonkamer', 'slaapkamer1', 'zolderkamer'];
@@ -33,11 +33,13 @@ for (const [room, r] of Object.entries(ROOMS)) {
   for (const [id, c] of Object.entries(CAMERAS)) if (c.room === room) add(id, c.bell ? 'Deurbel, camerabeeld' : c.name, r.name, ['camera'], null, c.bell ? 'deurbel doorbell voordeur' : r.name);
   for (const [id, p] of Object.entries(PLUGS)) if (p.room === room) {
     add(id, `${p.name}, stroomverbruik nu`, r.name, ['sensor'], 'power', p.auto && !p.hint ? '' : p.words); if (p.total) add(p.total, `${p.name}, verbruikt ${p.tail ? 'deze maand' : 'in totaal'} (kWh)`, r.name, ['sensor'], 'energy');
+    if (p.temp) { add(p.temp, `${p.name}, temperatuur`, r.name, ['sensor'], 'temperature'); add(p.damp, `${p.name}, luchtvochtigheid`, r.name, ['sensor'], 'humidity'); }
     if (p.toggle) add(p.toggle, `${p.name}, aan en uit`, r.name, ['switch']);
   }
   for (const a of Object.values(APPLIANCES)) if (a.room === room) add(a.slot, `${a.name}, status (de rest komt vanzelf mee)`, r.name, ['sensor'], 'enum');
   if (room === 'buiten') for (const [id, u] of Object.entries(UNITS)) { add(`${id}_temperatuur`, `${u.long}, temperatuur`, r.name, ['sensor'], 'temperature'); add(`${id}_energie`, `${u.long}, verbruikt in totaal (kWh)`, r.name, ['sensor'], 'energy'); }
   if (room === 'buiten') add('binary_sensor.deurbel', 'Deurbel, er wordt aangebeld (bezoeker)', r.name, ['binary_sensor'], null, 'bezoeker visitor');
+  for (const [id, d] of Object.entries(DOORS)) if (d.room === room) add(id, `${d.name}, open of dicht`, r.name, ['binary_sensor'], ['door', 'opening']);
   if (['slaapkamer2', 'zolderkamer'].includes(room)) add(`cover.${room}`, 'Rolluik', r.name, ['cover'], null, r.name);
 }
 
@@ -55,6 +57,7 @@ export function suggest(slot, states, areas, taken) {
   const same = (a, b) => a.length === b.length && a.every((w) => b.includes(w));
   const wholeRoom = slot.group !== 'Algemeen' && (slot.cls || slot.id.startsWith('climate.') || want.every((w) => room.includes(w)));
   for (const [id, s] of Object.entries(states)) {
+    if (Object.values(PLUGS).some((p) => p.temp && id.startsWith(p.auto))) continue; // de sensor bij de server is niet de temperatuur van de gang
     // Schakelaars nooit zelf voorstellen: dat kan ook een instelling van een speaker of camera zijn.
     if (taken.has(id) || id.startsWith('switch.') || !fits(slot, id, s)) continue;
     const name = words(`${s.attributes.friendly_name} ${id}`), area = own(areas[id]);

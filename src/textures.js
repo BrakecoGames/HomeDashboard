@@ -339,7 +339,7 @@ export function makeMaterials() {
     catGrey: flat('#8f8a86', 1),
     bathTile: tiles(196, 200, 200, 5, 1.5),
     wallTile: tiles(232, 232, 226, 5, 1.5),
-    paving: tiles(150, 146, 140, 4, 1.6),
+    paving: Object.assign(tiles(94, 94, 95, 4, 1.6), { roughness: 0.95 }),
     street,
     plaster: flat('#e8e3d9', 0.95),
     plasterCool: flat('#c9cbc4', 0.95),

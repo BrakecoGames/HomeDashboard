@@ -38,15 +38,15 @@ function shapes() {
 }
 let sticker = {};
 function digits(text) {
-  if (sticker[text]) return sticker[text]; const cv = document.createElement('canvas'); cv.width = 320; cv.height = 256; const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.font = '900 250px Arial, Helvetica, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 160, 140, 310);
+  if (sticker[text]) return sticker[text]; const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.font = '700 250px Arial, Helvetica, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.translate(128, 140); c.scale(0.86, 1.25); c.fillText(text, 0, 0);
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return (sticker[text] = new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.3, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 }));
 }
 
-// kind: 'gft' (groen), 'pmd' (geel deksel) of 'rest'. turn: 0 = voorkant naar de straat. number: witte cijfers op voorkant en zijkanten.
+// kind: 'gft' (groen), 'pmd' (geel deksel) of 'rest'. turn: 0 = voorkant naar de straat. number: witte cijfers, alleen op de voorkant, links op de dikke rand.
 export function bin(parent, M, kind, x, y, d, turn = 0, number = '') {
   parts ??= shapes(); const g = new THREE.Group(); g.position.set(x, y, -d); g.rotation.y = turn; g.name = `container-${kind}`; parent.add(g);
   const mat = kind === 'gft' ? M.binGreen : M.dark, put = (geo, m) => { const k = new THREE.Mesh(geo.clone(), m); k.castShadow = k.receiveShadow = true; g.add(k); };
   put(parts.body, mat); put(parts.lid, kind === 'pmd' ? YELLOW : mat); put(parts.wheels, M.black);
-  if (number) for (const [px, pz, a, w] of [[0, 0.338, 0, 0.42], [0.293, 0, Math.PI / 2, 0.42], [-0.293, 0, -Math.PI / 2, 0.42]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.8), digits(number)); m.rotation.set(0.07, a, 0, 'YXZ'); m.position.set(px, 0.68, pz); m.name = 'huisnummer'; m.receiveShadow = true; g.add(m); }
+  if (number) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.19), digits(number)); m.rotation.x = 0.07; m.position.set(-0.145, 0.735, 0.345); m.name = 'huisnummer'; m.receiveShadow = true; g.add(m); }
   return g;
 }

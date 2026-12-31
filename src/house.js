@@ -1,5 +1,6 @@
 // Bouwt het huis: muren uit plan.js, dak, gevel, trappen, tuin en buren.
 import * as THREE from 'three';
+import { spotFixtures, spotHeight } from './downlights.js';
 import { W, FLOOR_Y, WALL_H, RIDGE_D, RIDGE_Y, mainRoof, roofAt, WALLS, FLOORS, ROOMS, LAMPS, CAMERAS } from './plan.js';
 import { makeMaterials, rnd } from './textures.js';
 import { furnish } from './furniture.js';
@@ -128,7 +129,7 @@ export function buildHouse() {
   const furniture = floors.map((g) => { const f = new THREE.Group(); g.add(f); return f; });
   const upDecor = new THREE.Group(), outside = new THREE.Group(), neighbours = new THREE.Group();
   root.add(upDecor, outside, neighbours);
-  const glassByRoom = {}, covers = {};
+  const glassByRoom = {}, covers = {}, doors = {};
 
   const roomGlass = (room) => (glassByRoom[room] ??= new THREE.MeshStandardMaterial({ color: '#2b3a44', roughness: 0.06, metalness: 0.35, emissive: '#ffb765', emissiveIntensity: 0, transparent: true, opacity: 0.9 }));
 
@@ -202,14 +203,19 @@ export function buildHouse() {
       const slot = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.02), M.metal); slot.position.set(0, 1.08, z + 0.04); g.add(slot);
       const knob = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.05), M.metal); knob.position.set(R - 0.17, 1.08, z + 0.05); g.add(knob);
     } else {
-      // Binnendeur, op een kier.
+      // Binnendeur, op een kier. Met een deursensor gaat hij ook dicht (main.js).
       const post = (x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, high, w.t + 0.03), M.white); m.position.set(x, high / 2, 0); g.add(m); };
       post(L + 0.025); post(R - 0.025);
-      const hinge = new THREE.Group(); hinge.position.set(L + 0.05, 0, 0); hinge.rotation.y = o.out ? -0.5 : 0.5; // out: de deur draait de hal of kamer in
+      const hinge = new THREE.Group(); const k = o.far ? -1 : 1; hinge.position.set(k * (L + 0.05), 0, 0); hinge.rotation.y = o.out ? -0.5 * k : 0.5 * k; // out: de deur draait de hal of kamer in. far: scharnier aan de andere kant
       const leaf = new THREE.Mesh(new THREE.BoxGeometry(wide - 0.1, high - 0.05, 0.04), o.glassDoor ? M.glass : M.white);
-      leaf.position.set((wide - 0.1) / 2, high / 2, 0); leaf.castShadow = !o.glassDoor; hinge.add(leaf);
-      const knob = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.1), M.metal); knob.position.set(wide - 0.2, 1.02, 0); hinge.add(knob);
+      leaf.position.set(k * (wide - 0.1) / 2, high / 2, 0); leaf.castShadow = !o.glassDoor; hinge.add(leaf);
+      const knob = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.1), M.metal); knob.position.set(k * (wide - 0.2), 1.02, 0); hinge.add(knob);
       g.add(hinge);
+      // De zichtbare deur zakt mee met de muur. Een onzichtbare deur op volle hoogte houdt het licht uit de kast tegen, zodat het alleen door de kier valt.
+      const shade = o.far ? new THREE.Group() : null;
+      if (shade) { const m = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.02, high, 0.04), invisible); m.position.set(k * (wide - 0.22) / 2, high / 2, 0); // iets breder aan de kant van het scharnier: daar mag geen streepje licht door
+        m.castShadow = true; shade.add(m); const at = new THREE.Group(); at.position.copy(g.position); at.rotation.copy(g.rotation); shade.position.copy(hinge.position); shade.rotation.copy(hinge.rotation); at.add(shade); floors[w.f].add(at); }
+      if (o.id) doors[o.id] = { hinge, shade, ajar: hinge.rotation.y, f: w.f, shut: 0, goal: 0 }; // shut: 0 = op een kier, 1 = dicht
     }
     return { group: g, y0: o.y0, y1: o.y1 };
   }
@@ -280,6 +286,7 @@ export function buildHouse() {
     c.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.channel = 1; return t;
   })();
   for (const [id, l] of Object.entries(LAMPS)) {
+    if (l.kind === 'garden') continue; // staan in de tuin (spots.js)
     if (l.kind === 'string') { // lampjes in een kleine kerstboom (de boom zelf staat in furniture.js)
       const f = ROOMS[l.room].f, [n, turn, r0, y0, high] = l.string, g = new THREE.Group(), geo = new THREE.SphereGeometry(0.015, 8, 6), o = new THREE.Object3D();
       const bulbs = l.leds.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: 0.5 }));
@@ -350,6 +357,19 @@ export function buildHouse() {
       }
       (l.mount ? mounts[l.mount] : furniture[f]).add(g);
       lamps[id] = { ...l, f, bulb, group: g, pos: new THREE.Vector3(l.shine[0], FLOOR_Y[f] + l.shine[1], -l.shine[2]) };
+      continue;
+    }
+    if (l.at) { // inbouwspots
+      const s = spotFixtures(l, y, bulb, M); s.group.position.set(l.x, spotHeight(f), -l.d); floors[f].add(s.group);
+      let wash = null;
+      const near = l.at.filter(([x]) => x < 0.8); // vlak langs de blauwe muur: daar valt een boog licht op de muur
+      if (near.length && l.room === 'woonkamer') {
+        const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), im = c.createImageData(128, 128), sm = THREE.MathUtils.smoothstep;
+        for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) { const u = Math.abs((i + 0.5) / 64 - 1), v = (j + 0.5) / 128 * 2.1, half = 0.62 * Math.sqrt(Math.max(0, v - 0.22)) , k = half > 0 ? (1 - sm(u, half * 0.35, half)) * sm(v, 0.24, 0.6) / (1 + 0.9 * v * v) * (1 - sm(v, 1.3, 2.05)) : 0; im.data.set([k * 255, k * 255, k * 255, 255], (j * 128 + i) * 4); }
+        c.putImageData(im, 0, 0); wash = new THREE.MeshBasicMaterial({ color: '#000', alphaMap: new THREE.CanvasTexture(cv), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+        for (const [, d] of near) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.1), wash); m.rotation.y = Math.PI / 2; m.position.set(0.006, FLOOR_Y[f] + 1.53, -d); m.name = 'muurlicht'; mounts.left.add(m); }
+      }
+      lamps[id] = { ...l, f, bulb, cone: s.beam, wash, pos: new THREE.Vector3(l.x, y, -l.d), group: s.group };
       continue;
     }
     let glow;
@@ -475,5 +495,5 @@ export function buildHouse() {
     }
   }
 
-  return { root, charger, mounts, floors, furniture, stairs, walls, setWall, lamps, glassByRoom, covers, upDecor, outside, neighbours, roofFull, roofLow, extRoof };
+  return { root, charger, mounts, floors, furniture, stairs, walls, setWall, lamps, glassByRoom, covers, doors, upDecor, outside, neighbours, roofFull, roofLow, extRoof };
 }

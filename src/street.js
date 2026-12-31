@@ -2,9 +2,14 @@
 import * as THREE from 'three';
 import { SUMMER } from './season.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { W, FLOOR_Y, RIDGE_D, RIDGE_Y, XMAS, mainRoof } from './plan.js';
+import { BAY, PLAY, W, FLOOR_Y, RIDGE_D, RIDGE_Y, XMAS, mainRoof } from './plan.js';
 import { rnd } from './textures.js';
 import { bin } from './bins.js';
+import { publicCharger } from './publiccharger.js';
+import { playground } from './playground.js';
+
+// Eigen vaste toevalsreeks voor wat later is toegevoegd; extra aanroepen van rnd() zouden alle planten verschuiven.
+let seed = 4417; const own = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
 const TILT = Math.atan(1.08), R = (d) => mainRoof(d) + 0.05, FRONT = -0.35, BACK = 9.2;
 
@@ -72,15 +77,13 @@ export function neighbour(k, parent, M, { box, slab, beam, onRoof, solar }) {
 }
 
 // Omgeving. t: gereedschap uit garden.js (add, many, pave, winter, bush, shrub). Alles in `next`, dus alleen zichtbaar in de stand Buiten.
-export function surroundings(next, M, box, { add, many, pave, winter, bush, shrub }) {
-  const G = -0.25, post = (mat, a, b, r = 0.07) => { // balk van punt a naar punt b: [x, y, d]
-    const p = new THREE.Vector3(a[0], a[1], -a[2]), q = new THREE.Vector3(b[0], b[1], -b[2]), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, p.distanceTo(q), 8), mat);
-    m.position.copy(p).lerp(q, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.sub(p).normalize()); m.castShadow = true; next.add(m); return m;
-  };
+export function surroundings(next, M, box, { add, many, pave, verge, winter, bush, shrub }) {
+  const G = -0.25;
   // Kale winterboom: stam, takken en twijgen. bol: dichte ronde kroon op een korte stam.
-  const bare = (x, d, h, spread, bol = false) => {
+  const moss = new THREE.MeshStandardMaterial({ color: '#91874f', roughness: 1 }); // stam vol geel mos
+  const bare = (x, d, h, spread, bol = false, trunk = M.bark) => {
     const top = bol ? h * 0.42 : h * 0.95, main = bol ? 20 : 15, twig = bol ? 9 : 7, o = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0);
-    add(new THREE.CylinderGeometry(bol ? 0.07 : 0.03, bol ? 0.1 : 0.1, top, 8), M.bark, x, G + top / 2, d, next);
+    add(new THREE.CylinderGeometry(bol ? 0.07 : 0.03, bol ? 0.1 : 0.1, top, 8), trunk, x, G + top / 2, d, next);
     const limbs = Array.from({ length: main }, (_, i) => {
       const a = i * 2.4, t = i / main, from = new THREE.Vector3(x, G + (bol ? top - 0.1 : top * (0.38 + t * 0.58)), -d), open = bol ? 0.25 + (i % 5) * 0.27 : 1.0 - t * 0.55;
       return { from, dir: new THREE.Vector3(Math.cos(a) * Math.sin(open), Math.cos(open), Math.sin(a) * Math.sin(open)), len: spread * (bol ? 0.95 : 1.1 - t * 0.6) };
@@ -97,7 +100,7 @@ export function surroundings(next, M, box, { add, many, pave, winter, bush, shru
       }
     });
     big.castShadow = fine.castShadow = true; next.add(big, fine);
-    if (SUMMER) many(new THREE.TetrahedronGeometry(bol ? 0.085 : 0.075), M.leaf, main * (bol ? 60 : x === 7.35 ? 26 : 70), (o, i) => { // in blad; de jonge boom voor het huis is ijler, zodat je de voordeur blijft zien
+    if (SUMMER) many(new THREE.TetrahedronGeometry(bol ? 0.085 : 0.075), M.leaf, main * (bol ? 60 : x === 5.2 ? 26 : 70), (o, i) => { // in blad; de jonge boom voor het huis is ijler, zodat je de voordeur blijft zien
       const l = limbs[i % main], t = 0.25 + rnd() * 0.95, s = spread * (bol ? 0.24 : 0.3); o.position.copy(l.from).addScaledVector(l.dir, l.len * t).add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(s * 2)); o.rotation.set(rnd() * 6, rnd() * 6, 0); o.scale.set(1.5, 0.7, 1);
     }, next);
   };
@@ -105,19 +108,21 @@ export function surroundings(next, M, box, { add, many, pave, winter, bush, shru
   // --- voortuinen van de buren, stoep en parkeervakken rechts
   const hedge = (...a) => winter(...a.slice(0, 5), a[5] ?? 0.6, next);
   hedge(11.85, -4.1, 11.85, -0.6, 0.95); hedge(12.15, -4.4, 12.75, -4.4, 0.95); hedge(14.15, -4.4, 17.7, -4.4, 0.95); hedge(8.9, -6.95, 18.6, -6.95, 0.8);
-  pave(M.flag, 9.7, -4.75, 11.4, -0.35, -0.13, next); pave(M.flag, 12.7, -4.75, 17.8, -0.35, -0.13, next); pave(M.flag, -5.9, -2.2, -0.5, -0.35, -0.13, next); pave(M.flag, -1.75, -4.75, -0.45, -2.2, -0.13, next);
-  pave(M.bay, 8.9, -12.3, 18.7, -7.25, -0.12, next); many(new THREE.BoxGeometry(0.1, 0.01, 0.22), M.cap, 50, (o, i) => { o.position.set(8.95 + (i % 5) * 2.42, -0.115, 7.55 + Math.floor(i / 5) * 0.48); }, next, false);
-  bare(7.35, -9.6, 6.2, 1.5); bare(-10.6, -9.5, 6.0, 1.5);
+  pave(M.flag, 9.7, -4.75, 11.4, -0.35, -0.13, next); pave(M.flag, 12.7, -4.75, 17.8, -0.35, -0.13, next); pave(M.darkTile, -5.9, -2.2, -0.5, -0.35, -0.13, next); pave(M.darkTile, -1.75, -4.75, -0.45, -2.2, -0.13, next);
+  pave(M.bay, 8.9, -12.3, 18.7, -7.25, -0.12, next); many(new THREE.BoxGeometry(0.1, 0.01, 0.22), M.cap, 30, (o, i) => { o.position.set(8.95 + (i % 3 + 1) * 2.42, -0.115, 7.55 + Math.floor(i / 3) * 0.48); }, next, false);
+  bare(5.2, -9.6, 6.2, 1.5); bare(-14.2, -9.5, 6.0, 1.5);
   ['rest', 'gft', 'pmd'].forEach((kind, i) => bin(next, M, kind, 6.75 + i * 0.68, -0.12, -3.6));
   bush(8.2, -1.0, 0.8, 0.9, 0.8, M.hedge, next); shrub(7.3, -0.9, 0.7, 1.5, 0.6, M.leaf, -0.2, next);
   // Linkerbuur: haag om de hoek en pluimgras.
-  hedge(-7.9, -4.4, -6.3, -4.4, 0.95); hedge(-7.9, -4.1, -7.9, 9.5, 0.95); hedge(-8.2, -6.95, -6.4, -6.95, 0.8);
+  hedge(-7.9, -4.4, -6.3, -4.4, 0.95); hedge(-7.9, -4.1, -7.9, 9.5, 0.95); hedge(5.1, -6.95, 6.9, -6.95, 0.8); winter(6.9, -6.95, 8.9, -6.95, 0.8, 0.6, next, own); // de haag voor het gras loopt door tot het volgende blok
   for (const [x, d, s] of [[-6.3, -1.2, 1.15], [-6.7, -2.3, 0.95], [-7.0, 0.3, 0.9]]) { // pol pluimgras: halmen vanuit het hart, pluimen aan de top
     const tip = Array.from({ length: 170 }, () => { const a = rnd() * 6.28, lean = Math.sqrt(rnd()) * 0.62, len = s * (1.25 + rnd() * 0.45); return { a, lean, len }; });
     many(new THREE.CylinderGeometry(0.004, 0.011, 1, 3).translate(0, 0.5, 0), M.straw, 170, (o, i) => { const { a, lean, len } = tip[i]; o.position.set(x, G, -d); o.rotation.set(0, -a, -lean, 'YXZ'); o.scale.set(1, len, 1); }, next);
     many(new THREE.ConeGeometry(0.05, 0.5, 5).translate(0, 0.2, 0), M.plume, 170, (o, i) => { const { a, lean, len } = tip[i]; o.position.set(x + Math.cos(a) * Math.sin(lean) * len, G + Math.cos(lean) * len, -d + Math.sin(a) * Math.sin(lean) * len); o.rotation.set(0, -a, -lean - 0.45, 'YXZ'); o.scale.setScalar(s); }, next);
   }
   bush(-2.9, -1.3, 1.5, 1.2, 0.8, M.hedge, next); for (const x of [-4.4, -2.6]) { add(new THREE.CylinderGeometry(0.018, 0.025, 1, 6), M.bark, x, 0.25, -3.3, next); shrub(x, -3.3, 0.85, 0.85, 0.85, M.leaf, 0.7, next); }
+  // Rand laag siergras voor de boompjes langs; eigen toevalsreeks.
+  many(new THREE.CylinderGeometry(0.002, 0.008, 1, 3, 1, true).translate(0, 0.5, 0), M.straw, 1100, (o, i) => { const a = own() * 6.28, r = Math.sqrt(own()) * 0.2; o.position.set(-4.9 + (i % 11) * 0.29 + Math.cos(a) * r, G, 3.72 + Math.sin(a) * r); o.rotation.set(0, -a, -(0.15 + own() * 0.75), 'YXZ'); o.scale.set(1.3, 0.38 + own() * 0.3, 1.3); }, next);
   // Het witte huis achter de speeltuin: donker pannendak met zonnepanelen, nok evenwijdig aan de heg.
   { const h = new THREE.Group(); h.position.set(-37.5, 0, -4); next.add(h); const w = 9, L = 13, e = 2.7, top = 7.6, a = Math.atan2(top - e, w / 2), len = Math.hypot(w / 2, top - e) + 0.5;
     const gable = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([[-w / 2, G], [w / 2, G], [w / 2, e], [0, top - 0.1], [-w / 2, e]].map(([x, y]) => new THREE.Vector2(x, y))), { depth: L, bevelEnabled: false }), M.white); gable.position.z = -L / 2; gable.castShadow = true; h.add(gable);
@@ -134,31 +139,20 @@ export function surroundings(next, M, box, { add, many, pave, winter, bush, shru
   pave(M.paving, 23.9, -6.5, 33.5, 3.4, -0.13, next); box(next, M.brick, 7.6, 2.75, 6.5, 30, -0.2, 6.8); box(next, M.cap, 7.8, 0.2, 6.7, 30, 2.5, 6.8); box(next, M.flatRoof, 7.5, 0.03, 6.4, 30, 2.7, 6.8);
   for (const s of [-1, 1]) box(next, M.shedDoor, 1.45, 2.2, 0.06, 30.6 + s * 0.74, -0.12, 3.52); hedge(24.6, 2.4, 28.0, 2.4, 0.8);
 
+  // --- links van de vakken: schuin pad naar de stoep, gras met de boom, en de parkeervakken bij de speeltuin met de openbare laadpaal
+  verge(PLAY.x1, BAY.x0 - 1.7, next); pave(M.paving, BAY.x0 - 1.7, -12.3, BAY.x0, -6.5, -0.121, next);
+  pave(M.bay, PLAY.x0, -12.3, PLAY.x1, -7.25, -0.12, next); box(next, M.concrete, PLAY.x1 - PLAY.x0, 0.18, 0.12, (PLAY.x0 + PLAY.x1) / 2, -0.26, -7.2);
+  many(new THREE.BoxGeometry(0.1, 0.01, 0.22), M.cap, 30, (o, i) => { o.position.set(PLAY.x0 + (i % 3 + 1) * PLAY.w, -0.115, 7.55 + Math.floor(i / 3) * 0.48); }, next, false);
+  winter(PLAY.x0, -6.85, PLAY.charger - 0.35, -6.85, 0.8, 0.6, next, own); winter(PLAY.charger + 0.35, -6.85, PLAY.x1, -6.85, 0.8, 0.6, next, own); winter(-15.9, -4.4, -10.4, -4.4, 0.95, 0.6, next, own);
+  publicCharger(next, M, PLAY.charger, -0.13, -6.98);
+
   // --- links: tegelpad langs het hoekhuis en daarnaast de speeltuin
   pave(M.paving, -9.75, -4.75, -8.3, 17, -0.14, next); hedge(-10.15, -4.2, -10.15, 17, 0.85);
   for (let i = 0; i < 11; i++) box(next, M.black, 0.02, 1.4, 0.02, -9.7 + i * 0.14, -0.15, 11.5); for (const y of [0.05, 1.2]) box(next, M.black, 1.45, 0.03, 0.03, -9.0, y, 11.5);
-  // Draaischijf op een rubberen rond.
-  const cx = -14.6, cd = -0.6, wood = M.playWood;
-  add(new THREE.CylinderGeometry(1.75, 1.75, 0.03, 40), M.rubber, cx, G + 0.03, cd, next); add(new THREE.CylinderGeometry(0.85, 0.85, 0.07, 32), M.flag, cx, G + 0.13, cd, next); add(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 24), M.metal, cx, 0.86, cd, next);
-  for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.4; post(wood, [cx + Math.cos(a) * 0.62, G + 0.15, cd + Math.sin(a) * 0.62], [cx + Math.cos(a) * 0.14, 0.85, cd + Math.sin(a) * 0.14], 0.075); }
-  // Klimtoestel met touwen.
-  const kx = -18.2, kd = 6.6, pts = [[-1.2, -0.9], [0.1, -1.1], [1.25, -0.6], [1.0, 0.9], [-0.2, 1.1], [-1.3, 0.7]].map(([x, d]) => [kx + x, kd + d]);
-  pave(M.rubberGreen, kx - 2.5, kd - 2.3, kx + 2.5, kd + 2.3, -0.235, next);
-  pts.forEach(([x, d], i) => {
-    const [x2, d2] = pts[(i + 1) % 6]; post(wood, [x, G, d], [x, 1.95, d], 0.09); post(wood, [x, 1.95, d], [x2, 1.95, d2], 0.1);
-    if (i % 2) post(wood, [x, 0.7, d], [x2, 1.1, d2], 0.055); else { for (const y of [0.35, 0.8, 1.25, 1.65]) post(M.black, [x, y, d], [x2, y, d2], 0.012); for (const t of [0.25, 0.5, 0.75]) post(M.black, [x + (x2 - x) * t, G + 0.2, d + (d2 - d) * t], [x + (x2 - x) * t, 1.9, d + (d2 - d) * t], 0.012); }
-  });
-  // Schommel, wip, evenwichtsbalken en rekstok.
-  const sx = -21.6, sd = 14.2; for (const x of [sx - 1.9, sx + 1.9]) for (const s of [-1, 1]) post(wood, [x + (x < sx ? -0.2 : 0.2), G, sd + s * 1.1], [x, 2.6, sd - s * 0.26], 0.08); post(wood, [sx - 2.1, 2.25, sd], [sx + 2.1, 2.25, sd], 0.08);
-  for (const x of [sx - 0.85, sx + 0.85]) { for (const s of [-0.22, 0.22]) post(M.metal, [x + s, 0.3, sd], [x + s, 2.2, sd], 0.01); box(next, M.black, 0.5, 0.04, 0.2, x, 0.27, sd); }
-  post(wood, [-27, 0.0, 9.6], [-23.2, 0.5, 10.4], 0.11); post(wood, [-25.1, G, 9.6], [-25.1, G, 10.4], 0.22); for (const [x, y, d] of [[-26.6, 0.05, 9.7], [-23.6, 0.45, 10.32]]) post(M.metal, [x, y, d], [x, y + 0.5, d], 0.02);
-  post(wood, [-12.4, G + 0.1, 4.0], [-14.2, G + 0.12, 5.0], 0.12); post(wood, [-13.6, G + 0.28, 4.3], [-13.0, G + 0.12, 6.2], 0.11);
-  for (const [x, h] of [[-13.8, 0.95], [-12.7, 0.95], [-11.6, 0.65]]) post(wood, [x, G, 11.4], [x, h, 11.4], 0.07); post(M.metal, [-13.8, 0.85, 11.4], [-12.7, 0.85, 11.4], 0.02); post(M.metal, [-12.7, 0.55, 11.4], [-11.6, 0.55, 11.4], 0.02);
-  // Bank en afvalbak bij de stoep, bomen, hagen en het hek langs het veld.
-  box(next, M.pergola, 0.55, 0.95, 0.5, -11.7, G + 0.1, -3.3); box(next, M.pergola, 0.45, 0.05, 1.5, -11.6, 0.2, -1.6); box(next, M.pergola, 0.05, 0.4, 1.5, -11.85, 0.3, -1.6); for (const d of [-2.2, -1.0]) box(next, M.metal, 0.4, 0.42, 0.05, -11.62, G, d);
-  bare(-22.8, 0.4, 7.0, 2.3); bare(-26.4, 15.6, 5.6, 1.7); bare(-13.2, 16.6, 5.6, 1.7); shrub(-27.4, 13.2, 2.6, 2.6, 2.2, SUMMER ? M.hedge : M.dryTwig, -0.2, next);
+  playground(next, M, box, { add });
+  // Bomen, struik en klimophaag. Gebruiken rnd(): aantallen en volgorde zo laten.
+  bare(-26.2, 0.4, 7.0, 2.3, false, moss); bare(-22.7, 15.6, 5.6, 1.7); bare(-13.0, 14.0, 5.6, 1.7, false, moss); shrub(-27.4, 13.2, 2.6, 2.6, 2.2, SUMMER ? M.hedge : M.dryTwig, -0.2, next);
   for (let d = -3.6; d < 13; d += 1.15) bush(-29.2, d, 1.0, 1.75, 1.22, M.hedge, next); many(new THREE.TetrahedronGeometry(0.075), M.ivy, 900, (o) => { o.position.set(-28.68 + rnd() * 0.08 - 0.02, -0.2 + rnd() * 1.75, 4 - rnd() * 17); o.rotation.set(rnd() * 6, rnd() * 6, 0); }, next);
-  for (let x = -29; x <= -10; x += 1.9) post(wood, [x, G, 18.6], [x, 0.85, 18.6], 0.055); for (const y of [0.3, 0.68]) post(wood, [-29, y, 18.6], [-10, y, 18.6], 0.04);
 }
 
 // Vaste losse onderdelen samenvoegen per materiaal: veel minder tekenopdrachten.

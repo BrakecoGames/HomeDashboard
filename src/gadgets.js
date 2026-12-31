@@ -1,6 +1,7 @@
 // De HP-printer (slaapkamer) en de Withings-weegschaal (inloopkast). Alleen uitlezen. De app herkent de gegevens aan hun
 // vaste sleutel in Home Assistant, dus kiezen hoeft niet en een andere naam geven mag gewoon.
 import { session } from './store.js';
+import { lastKnown, stamp } from './lastknown.js';
 
 const STATUS = { ready: 'Klaar voor gebruik', processing: 'Drukt af', copying: 'Kopieert', scan_processing: 'Scant', in_power_save: 'Slaapstand', initializing: 'Start op', shutting_down: 'Sluit af', cancel_job: 'Opdracht wordt geannuleerd', off: 'Uit', tray_empty: 'Papier is op', close_door_or_cover: 'Klep staat open' };
 const BATTERY = { high: 'Vol', medium: 'Half vol', low: 'Bijna leeg' }, WARN = ['tray_empty', 'close_door_or_cover'], LOW = 15;
@@ -49,7 +50,9 @@ export function findGadgets(list) {
 }
 
 const idOf = (g, k) => (session.live ? session.gadgets[g]?.[k] : GADGETS[g].F[k][3] == null ? undefined : `demo.${g}_${k}`);
-const raw = (g, k) => (session.live ? session.raw[idOf(g, k)] : { state: GADGETS[g].F[k][3], attributes: {} });
+// Staat de printer uit, dan tellen de laatst bekende waarden. De wifi niet: die is dan echt weg.
+const last = (g) => { const ids = g === 'printer' && session.live && session.gadgets[g]; return ids ? lastKnown('hp', ids.status, Object.keys(ids).filter((k) => k !== 'wifi').map((k) => ids[k]), ['off']) : null; };
+const raw = (g, k) => (session.live ? last(g)?.by[idOf(g, k)] ?? session.raw[idOf(g, k)] : { state: GADGETS[g].F[k][3], attributes: {} });
 const text = (g, k) => { const s = raw(g, k)?.state; return s == null || ['unknown', 'unavailable', ''].includes(s) ? null : s; };
 export const hasGadget = (g) => !session.live || !!session.gadgets[g];
 export const known = (g, k) => !!idOf(g, k);
@@ -59,13 +62,16 @@ const lowInk = () => [['black', 'zwart'], ['color', 'kleur']].filter(([k]) => { 
 // { big, sub, warn } voor bovenin het venster.
 export function head(g) {
   if (g === 'scale') { const goal = read(g, 'goal'); return { big: read(g, 'weight') ?? 'Nog geen meting', sub: goal ? `Doel ${goal}` : '', warn: false }; }
-  const s = text(g, 'status'), low = lowInk(); return { big: read(g, 'status') ?? 'Geen verbinding', sub: low.length ? `Bijna op: ${low.join(' en ')}` : '', warn: WARN.includes(s) || low.length > 0 };
+  const s = text(g, 'status'), low = lowInk(), off = last(g), ink = low.length ? `Bijna op: ${low.join(' en ')}` : '';
+  if (off) return { big: 'Offline', sub: [`Laatste update: ${stamp(off.t)}`, ink].filter(Boolean).join('. '), warn: false };
+  return { big: read(g, 'status') ?? 'Geen verbinding', sub: ink, warn: WARN.includes(s) || low.length > 0 };
 }
 // Kort, voor het label in huis en het kamerpaneel. Gewicht is privé en staat daarom alleen in het venster.
 export function brief(g) {
-  if (g === 'scale') return 'Bekijk metingen'; const s = text(g, 'status'), low = lowInk(); if (s == null) return 'Geen verbinding';
+  if (g === 'scale') return 'Bekijk metingen'; const s = text(g, 'status'), low = lowInk(); if (s == null) return 'Geen verbinding'; const inks = [['black', 'zwart'], ['color', 'kleur']].map(([k, n]) => read(g, k) && `${n} ${read(g, k)}`).filter(Boolean);
+  if (last(g)) return ['Offline', ...inks].join(' · ');
   if (low.length && !WARN.includes(s)) return `${low.join(' en ')} bijna op`.replace(/^./, (c) => c.toUpperCase()); if (!['ready', 'in_power_save'].includes(s)) return read(g, 'status');
-  return [['black', 'zwart'], ['color', 'kleur']].map(([k, n]) => read(g, k) && `${n} ${read(g, k)}`).filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase()) || read(g, 'status');
+  return inks.join(' · ').replace(/^./, (c) => c.toUpperCase()) || read(g, 'status');
 }
 export function gadgetCharts(g) {
   const base = { head: null, hours: 24, period: 'hour' }, lines = (title, unit, rows, more) => { const r = rows.filter(([k]) => idOf(g, k)).map(([k, name, color]) => ({ id: idOf(g, k), name, color, unit })); return r.length && { ...base, title, free: true, stats: false, types: [], bars: false, rows: r, ...more }; };
