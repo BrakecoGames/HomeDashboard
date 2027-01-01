@@ -171,7 +171,7 @@ export const PLUGS = {
   'sensor.stekker_droger': { room: 'zolder', name: 'Droger', words: 'droger', x: 1.0, d: 0.36, h: 0.95, total: 'sensor.stekker_droger_energie', quiet: true },
   'sensor.stekker_ventilator': { room: 'zolder', name: 'Afzuiging', words: 'afzuiging ventilator', x: 0.4, d: 0.8, h: 1.0, total: 'sensor.stekker_ventilator_energie', quiet: true },
   // quiet: de kWh wel in de grafiek, niet op het label. De plek van deze twee in de kamer is een schatting.
-  'sensor.stekker_voeten': { room: 'gameroom', name: 'Voetenverwarmer', stack: ['bureau', 3], x: 4.9, d: 4.3, h: 0.3, total: 'sensor.stekker_voeten_energie', quiet: true, auto: 'sensor.voeten_verwarmer_' },
+  'sensor.stekker_voeten': { room: 'gameroom', name: 'Voetenverwarmer', stack: ['bureau', 3], x: 4.9, d: 4.3, h: 0.3, total: 'sensor.stekker_voeten_energie', quiet: true, auto: 'sensor.voeten_verwarmer_', toggle: 'switch.stekker_voeten', real: 'switch.voeten_verwarmer' },
   'sensor.stekker_vloerpomp': { room: 'kast', name: 'Vloerverwarming', x: 0.6, d: 4.9, h: 0.6, total: 'sensor.stekker_vloerpomp_energie', auto: 'sensor.trapkast_vloerverwarming_pomp_bg_', tail: '_energy_month' },
   // In de meterkast. total: heeft ook een eigen teller in kWh. auto: begin van de namen in Home Assistant, dan hoeft er niets gekozen te worden. temp en damp: de losse sensor die erbij ligt.
   'sensor.stekker_server': { room: 'hal', name: 'Server', words: 'server', x: 0.17, d: 0.45, h: 1.75, total: 'sensor.stekker_server_energie', auto: 'sensor.server_', temp: 'sensor.server_temperatuur', damp: 'sensor.server_vocht' },
@@ -179,7 +179,7 @@ export const PLUGS = {
   'sensor.stekker_compressor': { room: 'buiten', name: 'Compressor', stack: ['schuur', 1], x: 0.4, d: 18.62, h: 1.3, total: 'sensor.stekker_compressor_energie', auto: 'sensor.tuin_compressor_', tail: '_energy_month', stay: true },
   'sensor.stekker_filterpomp': { room: 'buiten', name: 'Zwembad filterpomp', stack: ['schuur', 2], x: 0.4, d: 18.62, h: 1.3, total: 'sensor.stekker_filterpomp_energie', auto: 'sensor.tuin_zwembad_filterpomp_', tail: '_energy_month', stay: true },
   'sensor.stekker_warmtepomp': { room: 'buiten', name: 'Zwembad warmtepomp', stack: ['schuur', 3], x: 0.4, d: 18.62, h: 1.3, total: 'sensor.stekker_warmtepomp_energie', auto: 'sensor.tuin_zwembad_warmtepomp_', tail: '_energy_month', stay: true },
-  // Bij de deur van de schuur. toggle: ook aan en uit te zetten. real: precies deze schakelaar, nooit het kinderslot of een andere instelling van de stekker.
+  // Bij de deur van de schuur. toggle (ook bij de voetenverwarmer): ook aan en uit te zetten. real: precies deze schakelaar, nooit het kinderslot of een andere instelling van de stekker.
   'sensor.stekker_fietsladers': { room: 'buiten', name: 'Fietsaccu-laders', x: 1.6, d: 20.6, h: 1.3, total: 'sensor.stekker_fietsladers_energie', auto: 'sensor.fiets_accu_opladers_', stay: true, toggle: 'switch.stekker_fietsladers', real: 'switch.fiets_accu_opladers' },
 };
 if (XMAS) PLUGS['sensor.stekker_slinger'] = { room: 'hal', name: 'Kerstslinger trap', x: 0.15, d: 3.3, h: 1.5, total: 'sensor.stekker_slinger_energie', auto: 'sensor.gang_kerst_slinger_trap_', tail: '_energy_month' };
@@ -192,6 +192,11 @@ export const APPLIANCES = {
   vaatwasser: { slot: 'sensor.vaatwasser', name: 'Vaatwasser', room: 'keuken', x: 3.1, d: 1.37, h: 0.5, tail: '_status', mark: 'actionrequired' },
 };
 
+// Airco's binnen met een label in huis: temperatuur en stand, een klik opent het venster. mount = de muur waar hij aan hangt; zakt die weg, dan is de airco met zijn label ook weg.
+export const AIRCOS = {
+  'climate.airco_woonkamer': { room: 'woonkamer', x: 0.62, d: 5.36, h: 2.3, mount: 'closet' },
+  'climate.airco_slaapkamer1': { room: 'slaapkamer1', x: 0.18, d: 6.45, h: 2.32, mount: 'l1' },
+};
 // Buitendelen van de airco op de aanbouw, links en rechts gezien vanuit de tuin. De rechter is een duo-split voor twee kamers. Elk met een plek voor temperatuur en verbruikte stroom (kWh).
 export const UNITS = {
   'sensor.buitenunit_links': { name: 'Airco kinderkamer', long: 'Airco kinderkamer, buitenunit links', x: 4.3 },

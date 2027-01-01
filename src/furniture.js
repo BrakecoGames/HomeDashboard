@@ -66,6 +66,9 @@ export function furnish(groups, M, box) {
   const place = (o, x, y, d, rot = 0) => { o.position.set(x, Y + y, -d); o.rotation.y = rot; g.add(o); return o; };
   const mounts = {};
   const mounted = (key, fn) => { mounts[key] ??= new THREE.Group(); const kg = g; if (!mounts[key].parent) kg.add(mounts[key]); g = mounts[key]; fn(); g = kg; };
+  // Kerstspullen aan een stekker: een eigen groep, die verdwijnt als de stekker offline is (zie unplugged in store.js).
+  mounts.festive = {};
+  const festive = (key, fn) => { const kg = g; g = mounts.festive[key] = new THREE.Group(); kg.add(g); fn(); g = kg; };
   // Hoge kast: het bovenste deel verdwijnt samen met de muur.
   const tall = (key, mat, w, h, d, x, depth) => { b(mat, w, 0.95, d, x, 0.02, depth); mounted(key, () => b(mat, w, h - 0.97, d, x, 0.97, depth)); };
 
@@ -246,7 +249,7 @@ export function furnish(groups, M, box) {
   b(M.walnut, 0.4, 0.4, 0.4, 1.15, 0, 10.2); cyl(M.black, 0.15, 0.13, 0.26, 1.15, 0.4, 10.2); cyl(M.bark, 0.015, 0.02, 0.4, 1.15, 0.64, 10.2, 8);
   for (let i = 0; i < 34; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), M.green), q = rnd() * 6.28, r = rnd() * 0.24; l.scale.set(0.35, 0.18, 1.2); l.position.set(1.15 + Math.cos(q) * r, 1.0 + rnd() * 0.3, -10.2 + Math.sin(q) * r); l.rotation.set(rnd() - 0.5, q, 0); l.castShadow = true; g.add(l); }
   mounted('back', () => { for (const x0 of [0.08, 5.25]) for (let i = 0; i < 6; i++) cyl(M.curtain, 0.045, 0.045, 2.45, x0 + i * 0.07, 0.03, 10.42 + (i % 2) * 0.03, 10); });
-  if (XMAS) {
+  if (XMAS) festive('light.kerstboom', () => {
     cyl(M.bark, 0.05, 0.06, 0.3, 4.85, 0, 9.75, 10);
     for (let i = 0; i < 7; i++) {
       const r = 0.78 * (1 - i / 7.6), geo = new THREE.ConeGeometry(r, 0.52, 30, 2, true), p = geo.attributes.position;
@@ -256,7 +259,7 @@ export function furnish(groups, M, box) {
     }
     for (let i = 0; i < 26; i++) { const t = i / 26, q = i * 2.4, r = 0.72 * (1 - t) + 0.04, o = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 10), i % 3 ? M.copper : M.pink); o.position.set(4.85 + Math.cos(q) * r, 0.38 + t * 1.55, -9.75 + Math.sin(q) * r); g.add(o); }
     cyl(M.copper, 0.004, 0.035, 0.28, 4.85, 2.05, 9.75, 12);
-  } else plant(4.95, 9.9, 1.1);
+  }); else plant(4.95, 9.9, 1.1);
 
   // ------------------------------------------------ 1e verdieping (naar foto's)
   at(1);
@@ -338,11 +341,11 @@ export function furnish(groups, M, box) {
   const mat = cyl(M.linen, 0.66, 0.66, 0.012, 4.15, 0.006, 1.65, 48), mat2 = cyl(M.palePink, 0.58, 0.58, 0.014, 4.15, 0.007, 1.65, 48); mat.scale.z = mat2.scale.z = 1.15;
   for (const [m, r] of [[M.ochre, 0.44], [M.linen, 0.33], [M.sage, 0.24], [M.pink, 0.13]]) arc(m, r - 0.07, r, 4.15, 1.85, 0.024);
   for (const [m, r] of [[M.pink, 0.2], [M.ochre, 0.15], [M.sage, 0.1]]) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.035, 10, 24, Math.PI), m); t.position.set(3.45, Y + 0.02, -0.3); t.rotation.y = 0.5; t.castShadow = true; g.add(t); }
-  if (XMAS) {
+  if (XMAS) festive('light.kerstboom_slaapkamer2', () => {
     cyl(M.oak, 0.1, 0.08, 0.16, 5.38, 0, 2.15);
     for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.27 - i * 0.055, 0.3, 14), M.pine); c.position.set(5.38, Y + 0.3 + i * 0.16, -2.15); c.castShadow = true; g.add(c); }
     for (let i = 0; i < 46; i++) { const t = i / 46, a = i * 0.55, r = 0.27 * (1 - t) + 0.02; const o = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), M.rose); o.position.set(5.38 + Math.cos(a) * r, Y + 0.2 + t * 0.7, -2.15 + Math.sin(a) * r); g.add(o); }
-  }
+  });
 
   // --- Badkamer: zwevend toilet, tussenmuur, inloopdouche, wastafel met ovale spiegel.
   tall('l1', M.darkTile, 0.16, 2.5, 0.92, 0.08, 0.47);
@@ -363,12 +366,12 @@ export function furnish(groups, M, box) {
   for (const i of [-1, 1]) for (const j of [-1, 1]) b(M.white, 0.06, 0.76, 0.06, 2.46 + i * 0.11, 0, 4.1 + j * 0.45);
   b(M.linen, 0.2, 0.05, 0.26, 2.44, 0.8, 4.12); cyl(M.ceramic, 0.06, 0.07, 0.19, 2.48, 0.8, 3.75, 8); b(M.brownTop, 0.08, 0.1, 0.08, 2.5, 0.8, 4.52);
   for (let i = 0; i < 6; i++) { const s = cyl(M.brownTop, 0.004, 0.004, 0.4, 2.48 + (rnd() - 0.5) * 0.08, 0.95, 3.75 + (rnd() - 0.5) * 0.1, 5); s.rotation.x = (rnd() - 0.5) * 0.7; } flowers(2.46, 1.15, 3.75, 16, 0.26, 0.25, [M.copper, M.ochre, M.linen]);
-  if (XMAS) for (let i = 0; i < 150; i++) { // dennenslinger met lichtjes langs de trapleuning
+  if (XMAS) festive('sensor.stekker_slinger', () => { for (let i = 0; i < 150; i++) { // dennenslinger met lichtjes langs de trapleuning
     const t = i / 150, d = 3.1 + t * 1.75, y = -2.9 + (2.75 / 14) * (5 + (d - 3.3) / 0.2) * 1.05 + 0.85;
     if (y > 1) break;
     if (i % 4) { const s = soft(M.pine, 0.09, 0.05, 0.05, 0.1 + rnd() * 0.05, y + (rnd() - 0.5) * 0.08, d, rnd() * 3, 0.02); s.rotation.z = rnd(); }
     else { const o = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 5), M.led); o.position.set(0.15 + rnd() * 0.03, Y + y + 0.03 + (rnd() - 0.5) * 0.08, -d); g.add(o); }
-  }
+  } });
 
   // ------------------------------------------------ zolder (naar foto's)
   at(2);
@@ -433,12 +436,12 @@ export function furnish(groups, M, box) {
   b(M.white, 0.3, 0.03, 0.3, 2.24, 0.3, 1.45); b(M.white, 0.03, 0.32, 0.3, 2.1, 0.32, 1.45); for (const i of [-1, 1]) for (const j of [-1, 1]) b(M.white, 0.03, 0.3, 0.03, 2.24 + i * 0.13, 0, 1.45 + j * 0.13);
   for (const [r, x, y, d] of [[0.1, 2.24, 0.42, 1.45], [0.08, 2.25, 0.58, 1.45], [0.035, 2.22, 0.66, 1.39], [0.035, 2.22, 0.66, 1.51], [0.045, 2.36, 0.37, 1.38], [0.045, 2.36, 0.37, 1.52], [0.035, 2.32, 0.56, 1.45]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), M.jute); s.position.set(x, Y + y, -d); s.castShadow = true; g.add(s); }
   b(M.black, 0.8, 0.03, 0.2, 2.89, 0.92, 0.04);
-  if (XMAS) {
+  if (XMAS) festive('light.kerstboom_zolderkamer', () => {
     cyl(M.green, 0.42, 0.42, 0.012, 2.95, 0.006, 0.8, 40); cyl(M.red, 0.36, 0.36, 0.014, 2.95, 0.007, 0.8, 40); cyl(M.bark, 0.035, 0.04, 0.25, 2.95, 0, 0.8);
     for (let i = 0; i < 6; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.42 - i * 0.062, 0.36, 18), M.pine); c.position.set(2.95, Y + 0.38 + i * 0.19, -0.8); c.castShadow = true; g.add(c); }
     for (let i = 0; i < 120; i++) { if (i % 5 && i % 7) continue; const t = i / 120, a = i * 2.4, r = 0.4 * (1 - t) + 0.02, m = i % 5 === 0 ? M.red : M.ochre, o = new THREE.Mesh(new THREE.SphereGeometry(i % 5 === 0 ? 0.028 : 0.012, 8, 6), m); o.position.set(2.95 + Math.cos(a) * r, Y + 0.27 + t * 1.2, -0.8 + Math.sin(a) * r); g.add(o); }
     for (let i = 0; i < 3; i++) { cyl(M.red, 0.035 - i * 0.006, 0.04 - i * 0.006, 0.07, 2.95, 1.46 + i * 0.09, 0.8, 12); cyl(M.white, 0.033 - i * 0.006, 0.033 - i * 0.006, 0.025, 2.95, 1.53 + i * 0.09, 0.8, 12); }
-  }
+  });
 
   // --- Washoek: wasmachine, droger, droogrek, cv-ketel met buizen en 3D-printer.
   for (const x of [1.0, 1.61]) {

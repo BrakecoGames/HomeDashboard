@@ -1,5 +1,5 @@
 // Camerabediening. Touch: 1 vinger schuiven, 2 vingers knijpen (zoom), draaien (kaart draait mee), samen omhoog/omlaag (kantelen).
-// Muis: links slepen = schuiven, rechts slepen = draaien en kantelen, midden = kantelen, wiel = zoom.
+// Muis: links slepen = schuiven, rechts slepen of slepen met ingedrukt wiel = draaien en kantelen, wiel = zoom.
 import * as THREE from 'three';
 
 const clamp = THREE.MathUtils.clamp;
@@ -15,7 +15,8 @@ export class HouseControls {
     this.moved = 0;
     for (const node of [el, overlay]) {
       node.addEventListener('pointerdown', (e) => this.down(e));
-      node.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
+      node.addEventListener('wheel', (e) => { e.preventDefault(); if (!this.wheelHeld) this.zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false }); // met ingedrukt wiel niet per ongeluk zoomen
+      node.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // geen automatisch scrollen van de browser
       node.addEventListener('contextmenu', (e) => e.preventDefault());
     }
     addEventListener('pointermove', (e) => this.move(e));
@@ -50,6 +51,7 @@ export class HouseControls {
   }
 
   down(e) {
+    this.wheelHeld = e.pointerType === 'mouse' && (e.buttons & 4) > 0;
     if (e.target === this.el) this.el.setPointerCapture(e.pointerId);
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.pointers.size === 1) this.moved = 0;
@@ -75,8 +77,7 @@ export class HouseControls {
     p.x = e.clientX; p.y = e.clientY;
     this.moved += Math.abs(dx) + Math.abs(dy);
     if (this.pointers.size === 1) {
-      if (e.pointerType === 'mouse' && e.buttons & 2) { this.rotate(-dx * 0.006); this.tilt(-dy * 0.005); }
-      else if (e.pointerType === 'mouse' && e.buttons & 4) this.tilt(dy * 0.005);
+      if (e.pointerType === 'mouse' && e.buttons & 6) { this.rotate(-dx * 0.006); this.tilt(-dy * 0.005); }
       else this.pan(dx, dy);
       return;
     }
@@ -95,6 +96,7 @@ export class HouseControls {
   }
 
   up(e) {
+    this.wheelHeld = false;
     this.pointers.delete(e.pointerId);
     if (this.pointers.size === 2) this.startGesture();
   }

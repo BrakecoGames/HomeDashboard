@@ -2,6 +2,7 @@
 // Hier geen rnd() uit textures.js: dat is één vaste reeks, waar onze eigen winterplanten van afhangen.
 import * as THREE from 'three';
 import { SUMMER } from './season.js';
+import { END } from './bank.js';
 
 const TAU = Math.PI * 2, Y = -0.12;
 
@@ -15,7 +16,7 @@ export function neighbourGarden(next, M, box, { add, many, pave }) {
   const cord = (mat, pts, r = 0.006) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, r, 5), mat); g.add(m); };
 
   // --- grond: donkere tegels, kunstgras in het midden, borders langs beide schuttingen
-  pave(M.darkTile, 5.95, 10.3, 11.85, 24.85, Y, g); pave(M.turf, 7.15, 13.5, 10.15, 17.35, Y + 0.025, g);
+  pave(M.darkTile, 5.95, 10.3, 11.85, END, Y, g); pave(M.turf, 7.15, 13.5, 10.15, 17.35, Y + 0.025, g);
   pave(M.earth, 5.95, 13.3, 6.65, 18.2, Y + 0.02, g); pave(M.earth, 10.95, 11.9, 11.8, 16.2, Y + 0.02, g);
 
   // --- struiken: blaadjes in een bolvorm, met takken eronder
@@ -78,17 +79,17 @@ export function neighbourGarden(next, M, box, { add, many, pave }) {
   for (let i = 0; i < 3; i++) { const a = i * TAU / 3; rod(M.black, v(SX + 0.25, 2.98, S1 - 0.38), v(SX + 0.25 + Math.cos(a) * 0.1, 2.98, S1 - 0.38 + Math.sin(a) * 0.1), 0.005); add(new THREE.SphereGeometry(0.024, 10, 8), M.black, SX + 0.25 + Math.cos(a) * 0.1, 2.98, S1 - 0.38 + Math.sin(a) * 0.1, g); }
 
   // --- pergola: balk van de paal naar de schuur, een langs onze schutting, schoren, spandraden en het opgevouwen doek
-  const P0 = 19.2, P1 = 22.4, X0 = 6.2, H = 2.36; box(g, M.pergola, 0.13, 2.5, 0.13, X0, -0.2, P1);
+  const P0 = 19.2, P1 = 21.05, X0 = 6.2, H = 2.36; box(g, M.pergola, 0.13, 2.5, 0.13, X0, -0.2, P1);
   beam(M.pergola, v(X0, H, P0), v(SX + 0.02, H, P0 + 0.24), 0.1, 0.16); beam(M.pergola, v(X0, H, P0), v(X0, H, P1), 0.1, 0.16); beam(M.pergola, v(X0, H, P1), v(SX, H, P1 - 0.12), 0.05, 0.07);
   beam(M.pergola, v(X0, H - 0.62, P0), v(X0 + 0.62, H - 0.04, P0 + 0.05), 0.09, 0.11); beam(M.pergola, v(X0, H - 0.62, P0), v(X0, H - 0.04, P0 + 0.62), 0.09, 0.11); beam(M.pergola, v(X0, H - 0.62, P1), v(X0, H - 0.04, P1 - 0.62), 0.09, 0.11);
   for (const x of [7.0, 7.9, 8.8]) cord(M.metal, [v(x, H + 0.05, P0 + 0.1), v(x, H + 0.01, (P0 + P1) / 2), v(x, H + 0.05, P1)]);
   { const geo = new THREE.BoxGeometry(2.95, 0.24, 0.42, 40, 4, 10), p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), sag = 0.05 * Math.sin((x + 1.47) * TAU / 0.98); p.setXYZ(i, x, y - Math.abs(sag) + (y < 0 ? -0.05 * Math.sin(z * 45 + x) : 0.02 * Math.sin(z * 60)), z); } geo.computeVertexNormals(); add(geo, canvas, 7.8, H - 0.12, P1 - 0.3, g); }
 
   // --- loungebank van vlechtwerk onder de pergola
-  box(g, M.wicker, 1.1, 0.34, 1.95, 7.05, Y, 21.0); for (const [w, h, l, x, d] of [[0.14, 0.72, 1.95, 6.55, 21.0], [1.1, 0.72, 0.14, 7.05, 20.05], [1.1, 0.72, 0.14, 7.05, 21.95]]) box(g, M.wicker, w, h, l, x, Y, d); if (SUMMER) box(g, M.linen, 0.9, 0.12, 1.75, 7.13, Y + 0.34, 21.0);
+  box(g, M.wicker, 1.1, 0.34, 1.6, 7.05, Y, 20.15); for (const [w, h, l, x, d] of [[0.14, 0.72, 1.6, 6.55, 20.15], [1.1, 0.72, 0.14, 7.05, 19.38], [1.1, 0.72, 0.14, 7.05, 20.92]]) box(g, M.wicker, w, h, l, x, Y, d); if (SUMMER) box(g, M.linen, 0.9, 0.12, 1.4, 7.13, Y + 0.34, 20.15);
 
   // --- trampoline met veiligheidsnet, trapje en oranje bal
-  const C = { x: 7.75, d: 23.7 }, R = 1.13, JH = Y + 0.72, jump = add(new THREE.CylinderGeometry(R - 0.24, R - 0.24, 0.02, 40), M.black, C.x, JH, C.d, g); jump.receiveShadow = true;
+  const C = { x: 7.45, d: 22.22 }, R = 1.13, JH = Y + 0.72, jump = add(new THREE.CylinderGeometry(R - 0.24, R - 0.24, 0.02, 40), M.black, C.x, JH, C.d, g); jump.receiveShadow = true;
   const ring = (r0, r1, mat, y) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 48), mat); m.rotation.x = -Math.PI / 2; m.position.set(C.x, y, -C.d); m.receiveShadow = true; g.add(m); }; ring(R - 0.22, R, pad, JH + 0.035); ring(R - 0.28, R - 0.21, white, JH + 0.04);
   { const e = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.12, 48, 1, true), pad); e.position.set(C.x, JH - 0.02, -C.d); e.castShadow = true; g.add(e); }
   for (const a of [0.3, 1.87]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.004, 0.03), white); m.position.set(C.x, JH + 0.014, -C.d); m.rotation.y = a; g.add(m); }
@@ -101,7 +102,7 @@ export function neighbourGarden(next, M, box, { add, many, pave }) {
   for (const s of [-0.16, 0.16]) rod(M.metal, v(C.x + R + 0.42, Y, C.d - 0.55 + s), v(C.x + R - 0.02, JH, C.d - 0.4 + s), 0.014); for (const t of [0.35, 0.7]) rod(M.metal, v(C.x + R + 0.42 - t * 0.44, Y + t * 0.7, C.d - 0.73 + t * 0.15), v(C.x + R + 0.42 - t * 0.44, Y + t * 0.7, C.d - 0.37 + t * 0.15), 0.016);
 
   // --- zwart spijlenhek met poortje langs de sloot
-  const F = 24.95, bars = 100; many(new THREE.BoxGeometry(0.012, 0.95, 0.012), M.black, bars, (o, i) => { o.position.set(6.0 + i * 0.0597, Y + 0.52, -F); }, g);
+  const F = END + 0.05, bars = 100; many(new THREE.BoxGeometry(0.012, 0.95, 0.012), M.black, bars, (o, i) => { o.position.set(6.0 + i * 0.0597, Y + 0.52, -F); }, g);
   for (const y of [0.1, 0.5, 0.95]) box(g, M.black, 5.95, 0.018, 0.02, 8.95, Y + y, F); for (const x of [6.0, 7.45, 8.9, 10.3, 11.35, 11.9]) box(g, M.black, 0.06, 1.1, 0.06, x, Y, F); box(g, M.metal, 0.12, 0.02, 0.05, 11.2, Y + 0.72, F - 0.04);
   return g;
 }

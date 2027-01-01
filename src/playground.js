@@ -4,6 +4,7 @@ import * as THREE from 'three';
 
 const G = -0.25;
 
+const FENCE = 24.05; // het hek staat vlak voor de slootkant, in het verlengde van de tuinen
 export function playground(next, M, box, { add }) {
   const g = new THREE.Group(); g.name = 'speeltuin'; next.add(g);
   const flat = (color, roughness = 1, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
@@ -52,11 +53,11 @@ export function playground(next, M, box, { add }) {
     for (const z of [-0.16, 0, 0.16]) part(1.8, 0.045, 0.14, 0, 0.45, z); for (const [y, z] of [[0.64, 0.27], [0.8, 0.31]]) part(1.8, 0.13, 0.04, 0, y, z, 0.2);
     for (const s of [-0.92, 0.92]) { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.3, 0], [-0.3, 0.42], [-0.22, 0.62], [0, 0.7], [0.22, 0.62], [0.3, 0.42], [0.3, 0]].map(([z, y]) => new THREE.Vector3(s, y, z))), 28, 0.032, 8), steel); m.castShadow = true; o.add(m); const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.6, 8).rotateX(Math.PI / 2), steel); bar.position.set(s, 0.4, 0); o.add(bar); }
     g.add(o); };
-  bench(-12.7, -3.55, Math.PI); bench(-23.0, 18.0, 0); // de rugleuning staat naar de haag of het hek
+  bench(-12.7, -3.55, Math.PI); bench(-23.0, 23.35, 0); // de rugleuning staat naar de haag of het hek
   // Afvalbak in een stalen beugel, met een lichte sticker.
   { const x = -14.45, d = -3.5; tube(steel, [[x - 0.3, G, d], [x - 0.3, 0.55, d], [x - 0.2, 0.75, d], [x, 0.79, d], [x + 0.2, 0.75, d], [x + 0.3, 0.55, d], [x + 0.3, G, d]], 0.03); box(g, binGrey, 0.52, 0.62, 0.36, x, G + 0.22, d).name = 'afvalbak'; box(g, binGrey, 0.5, 0.17, 0.3, x, G + 0.85, d); box(g, M.black, 0.36, 0.09, 0.02, x, G + 0.89, d + 0.155); box(g, sticker, 0.16, 0.16, 0.01, x - 0.08, G + 0.56, d + 0.185); box(g, sticker, 0.32, 0.03, 0.01, x, G + 0.8, d + 0.185); }
 
   // --- hek langs het veld: drie donkere planken op lichte palen
-  for (let x = -29; x <= -10; x += 1.9) box(g, wood, 0.12, 1.25, 0.12, x, G, 18.7); for (const y of [0.08, 0.42, 0.76]) box(g, plank, 19, 0.15, 0.045, -19.5, y, 18.61);
+  for (let i = 0; i < 13; i++) box(g, wood, 0.12, 1.3, 0.12, -29.2 + i * 1.85, G - 0.05, FENCE).name = 'hekpaal'; for (const y of [0.08, 0.42, 0.76]) box(g, plank, 22.4, 0.15, 0.045, -18.1, y, FENCE - 0.09);
   return g;
 }

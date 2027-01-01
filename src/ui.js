@@ -1,5 +1,5 @@
 // Kaarten, kamerlabels en bediening bovenop het 3D-beeld.
-import { ROOMS, LAMPS, CAMERAS, CHARGER, SOLAR, PLUGS, UNITS, STATION, TESLA, APPLIANCES, FLOOR_Y } from './plan.js';
+import { ROOMS, LAMPS, CAMERAS, CHARGER, SOLAR, PLUGS, UNITS, AIRCOS, STATION, TESLA, APPLIANCES, FLOOR_Y } from './plan.js';
 import { FAVORITES } from './favorites.js';
 import { SWATCHES, css, chosen, hex, fromHex } from './colors.js';
 import { entities, isOn, call, SCENES, applyScene, session, lampIds, hooks, charger, solarNow, waterNow, linkOf, lampMeter, wattOf } from './store.js';
@@ -11,6 +11,7 @@ import { snowAhead } from './forecast.js';
 import { euro } from './costview.js';
 import { makeEnergy } from './energyview.js';
 import { makeTariffs } from './tariffview.js';
+import { MODE, busy, doing } from './climate.js';
 import { makeClimate, dialHtml, paintDials, bindDials, nudge } from './climateview.js';
 import { SLOTS } from './slots.js';
 import { makeAppliance } from './applianceview.js';
@@ -111,7 +112,7 @@ export function makeUI(actions) {
   const shades = (id) => { const a = entities[id].attributes; return SWATCHES.filter((s) => (s.rgb ? a.colorful : a.temps)); }; // alleen wat deze lamp echt kan
   const toneHtml = (id, list) => list.length ? `<div class="tones" role="group" aria-label="Kleur ${LAMPS[id].name}" data-colors="${id}">${list.map((s) => `<button data-tone="${SWATCHES.indexOf(s)}" style="--c:${css(s)}" title="${s.name}" aria-label="${s.name}"></button>`).join('')}${entities[id].attributes.colorful ? `<label title="Eigen kleur"><input type="color" value="#ffffff" data-own="${id}" aria-label="Eigen kleur"></label>` : ''}</div>` : '';
   const scenesOf = (id) => entities[id]?.attributes.effects ?? []; // favoriete scènes die deze lamp kent
-  const favHtml = (id) => scenesOf(id).length ? `<span>Favorieten</span><div class="favs" role="group" aria-label="Favorieten ${LAMPS[id].name}" data-favs="${id}">${FAVORITES[id].filter((f) => scenesOf(id).includes(f.name)).map((f) => `<button data-effect="${f.name}" style="--c:${f.color}">${f.icon}<span>${f.name}</span></button>`).join('')}</div>` : '';
+  const favHtml = (id) => scenesOf(id).length ? `<span>Favorieten</span>${favBar(id)}` : '', favBar = (id) => scenesOf(id).length ? `<div class="favs" role="group" aria-label="Favorieten ${LAMPS[id].name}" data-favs="${id}">${FAVORITES[id].filter((f) => scenesOf(id).includes(f.name)).map((f) => `<button data-effect="${f.name}" style="--c:${f.color}">${f.icon}<span>${f.name}</span></button>`).join('')}</div>` : '';
   function paintTones(row, id) {
     const on = isOn(id);
     const bar = row.querySelector('.tones'); if (bar) { const a = entities[id].attributes, n = on && !a.effect ? chosen(a) : null, own = bar.querySelector('label'); for (const b of bar.querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.tone === n)); if (own) { own.classList.toggle('now', n === -1); const c = own.firstElementChild; if (a.color && document.activeElement !== c) c.value = hex(a.color); } }
@@ -121,9 +122,10 @@ export function makeUI(actions) {
     if (box.dataset.key !== key) { box.dataset.key = key; box.innerHTML = e ? `${favHtml(id)}${dim ? `<span>Helderheid</span><b></b><input type="range" min="0" max="255" data-bright="${id}" aria-label="Helderheid ${LAMPS[id].name}">` : ''}${toneHtml(id, list)}` : ''; }
     if (!e) return; const v = isOn(id) ? e.attributes.brightness ?? 255 : 0, r = box.querySelector('[data-bright]');
     if (r) { box.querySelector('b').textContent = v ? `${Math.round(v / 2.55)}%` : 'Uit'; if (document.activeElement !== r || +r.value !== v) r.value = v; r.style.setProperty('--v', `${v / 2.55}%`); }
-    for (const b of box.querySelectorAll('[data-effect]')) b.setAttribute('aria-pressed', String(isOn(id) && e.attributes.effect === b.dataset.effect));
+    paintFavs(box, id);
     paintTones(box, id);
   }
+  const paintFavs = (el, id) => { for (const b of el.querySelectorAll('[data-effect]')) b.setAttribute('aria-pressed', String(isOn(id) && entities[id].attributes.effect === b.dataset.effect)); };
   const lampText = (id) => { const m = lampMeter(id), w = m?.power ? wattOf(m.power) : null; return w == null ? (m?.power ? 'Geen verbinding' : '') : watt(w); };
   bindDials($('room'));
   let ringing = null;
@@ -138,6 +140,7 @@ export function makeUI(actions) {
     else if (d.scene) applyScene(d.scene);
     else if (d.close === 'look') { $('look').hidden = true; $('weather').setAttribute('aria-expanded', 'false'); }
     else if (d.close === 'room') closeRoom();
+    else if (d.effect) call('turn_on', b.parentElement.dataset.favs, { effect: d.effect });
     else if (d.toggle) call('toggle', d.toggle);
     else if (d.tone) tint(b);
     else if (d.cam) camera.open(d.cam);
@@ -184,7 +187,7 @@ export function makeUI(actions) {
   addEventListener('click', (e) => { if (press?.held) { press.held = false; e.preventDefault(); e.stopPropagation(); } }, true); // loslaten na lang indrukken is geen klik
   labels.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.lamp) { if (scenesOf(b.dataset.lamp).length) openLamp(b.dataset.lamp); else call('toggle', b.dataset.lamp); } else if (b.dataset.cam) camera.open(b.dataset.cam); else if ('solar' in b.dataset) solar.open(); else if (b.dataset.plug) openPlug(b.dataset.plug); else if ('station' in b.dataset) openStation(energy); else if ('tesla' in b.dataset) car.open(); else if ('charger' in b.dataset) energy.open(wallboxCharts()); else if (b.dataset.unit) energy.open(outUnit(b.dataset.unit)); else if (b.dataset.appliance) appliance.open(b.dataset.appliance); else if (b.dataset.gadget) gadget.open(b.dataset.gadget); else openRoom(b.dataset.room);
+    if (b.dataset.lamp) { if (scenesOf(b.dataset.lamp).length) openLamp(b.dataset.lamp); else call('toggle', b.dataset.lamp); } else if (b.dataset.cam) camera.open(b.dataset.cam); else if ('solar' in b.dataset) solar.open(); else if (b.dataset.plug) openPlug(b.dataset.plug); else if ('station' in b.dataset) openStation(energy); else if ('tesla' in b.dataset) car.open(); else if ('charger' in b.dataset) energy.open(wallboxCharts()); else if (b.dataset.unit) energy.open(outUnit(b.dataset.unit)); else if (b.dataset.appliance) appliance.open(b.dataset.appliance); else if (b.dataset.airco) heat.open(b.dataset.airco); else if (b.dataset.gadget) gadget.open(b.dataset.gadget); else openRoom(b.dataset.room);
   });
 
   function openRoom(r) { room = r; $('look').hidden = true; $('room').hidden = false; roomShape = ''; renderRoom(); actions.roomChanged(); }
@@ -268,16 +271,16 @@ export function makeUI(actions) {
     const airco = `climate.airco_${room}`;
     const el = $('room'), lights = Object.entries(LAMPS).filter(([id, l]) => l.room === room && entities[id]), climate = `climate.${room}`, cover = `cover.${room}`, cam = Object.keys(CAMERAS).find((id) => CAMERAS[id].room === room && entities[id]), plugs = Object.keys(PLUGS).filter((id) => PLUGS[id].room === room && hasPlug(id)), apps = Object.keys(APPLIANCES).filter((a) => APPLIANCES[a].room === room && has(a)), things = Object.keys(GADGETS).filter((g) => GADGETS[g].room === room && hasGadget(g));
     const t = entities[`sensor.${room}_temperatuur`], h = entities[`sensor.${room}_vocht`];
-    const shape = [room, session.version, climate in entities, airco in entities, cover in entities, session.live && session.map[airco], !!t, !!h, ...lights.map(([id]) => `${tones(id).length}${lampMeter(id) ? 'm' : ''}`)].join();
+    const shape = [room, session.version, climate in entities, airco in entities, cover in entities, session.live && session.map[airco], !!t, !!h, ...lights.map(([id]) => `${tones(id).length}${lampMeter(id) ? 'm' : ''}${scenesOf(id)}`)].join();
     if (roomShape !== shape) {
       roomShape = shape;
       el.innerHTML = `<header><h2>${ROOMS[room].name}</h2><button class="x" data-close="room" aria-label="Sluiten">${I.close}</button></header>
         <p class="facts" id="r-facts"></p>
         ${t || h ? `<button class="use" data-temps="${room}" aria-haspopup="dialog">${I.temp}<span>${t ? 'Temperatuur' : 'Luchtvochtigheid'}</span><b id="r-temp"></b>${I.next}</button>` : ''}
-        ${lights.map(([id, l]) => `<div class="light" data-row="${id}"><button class="switch" role="switch" data-toggle="${id}" aria-label="${l.name}"></button><span>${l.name}</span><b></b><input type="range" min="0" max="255" ${entities[id].attributes.dim === false ? 'hidden' : ''} data-bright="${id}" aria-label="Helderheid ${l.name}">${toneHtml(id, tones(id))}</div>${lampMeter(id) ? `<button class="use" data-meter="${id}" aria-haspopup="dialog" aria-label="Stroomverbruik ${l.name}">${I.plug}<span>Stroomverbruik</span><b></b>${I.next}</button>` : ''}`).join('')}
+        ${lights.map(([id, l]) => `<div class="light" data-row="${id}"><button class="switch" role="switch" data-toggle="${id}" aria-label="${l.name}"></button><span>${l.name}</span><b></b><input type="range" min="0" max="255" ${entities[id].attributes.dim === false ? 'hidden' : ''} data-bright="${id}" aria-label="Helderheid ${l.name}">${favBar(id)}${toneHtml(id, tones(id))}</div>${lampMeter(id) ? `<button class="use" data-meter="${id}" aria-haspopup="dialog" aria-label="Stroomverbruik ${l.name}">${I.plug}<span>Stroomverbruik</span><b></b>${I.next}</button>` : ''}`).join('')}
         ${[climate, airco].map((id) => (entities[id] ? dialHtml(id) : missing(id))).join('')}
         ${entities[cover] ? `<div class="light"><span>Rolluik</span><b id="r-cover"></b><input type="range" min="0" max="100" data-cover="${cover}" aria-label="Rolluik open"></div>` : ''}
-        ${plugs.map((id) => `<button class="use" data-plug="${id}" aria-haspopup="dialog">${I.plug}<span>${PLUGS[id].name}</span><b></b>${I.next}</button>`).join('')}
+        ${plugs.map((id) => { const t = PLUGS[id].toggle, sw = t && entities[t], use = `<button class="use" data-plug="${id}" aria-haspopup="dialog">${sw ? '' : I.plug}<span>${PLUGS[id].name}</span><b></b>${I.next}</button>`; return sw ? `<div class="flipper"><button class="switch" role="switch" data-toggle="${t}" aria-label="${PLUGS[id].name}"></button>${use}</div>` : use; }).join('')}
         ${apps.map((a) => `<button class="use" data-appliance="${a}" aria-haspopup="dialog">${{ wasmachine: I.wash, vaatwasser: I.dish, kookplaat: I.hob }[a]}<span>${APPLIANCES[a].name}</span><b></b>${I.next}</button>`).join('')}
         ${things.map((g) => `<button class="use" data-gadget="${g}" aria-haspopup="dialog">${{ printer: I.print, scale: I.scale }[g]}<span>${GADGETS[g].name}</span><b></b>${I.next}</button>`).join('')}
         ${cam ? `<button class="wide with-icon" data-cam="${cam}">${I.cam}Camera bekijken</button>` : ''}`;
@@ -292,8 +295,9 @@ export function makeUI(actions) {
       row.querySelector('b').textContent = entities[id].state === 'unavailable' ? 'Niet bereikbaar' : !on ? 'Uit' : entities[id].attributes.dim === false ? 'Aan' : `${Math.round(v / 2.55)}%`;
       if (document.activeElement !== r || +r.value !== v) r.value = v;
       r.style.setProperty('--v', `${v / 2.55}%`);
-      paintTones(row, id);
+      paintTones(row, id); paintFavs(row, id);
     }
+    for (const s of el.querySelectorAll('.flipper .switch')) { const now = entities[s.dataset.toggle]?.state; s.setAttribute('aria-checked', String(now === 'on')); s.disabled = !['on', 'off'].includes(now); }
     for (const b of el.querySelectorAll('[data-meter]')) b.querySelector('b').textContent = lampText(b.dataset.meter);
     paintDials(el); for (const b of el.querySelectorAll('[data-plug]')) b.querySelector('b').textContent = plugText(b.dataset.plug);
     if ($('r-cover')) { const p = entities[cover].attributes.current_position; $('r-cover').textContent = p === 0 ? 'Dicht' : p === 100 ? 'Open' : `${p}% open`; const r = el.querySelector('[data-cover]'); r.value = p; r.style.setProperty('--v', `${p}%`); }
@@ -325,6 +329,10 @@ export function makeUI(actions) {
     for (const [g, p] of Object.entries(GADGETS)) if (hasGadget(g) && ROOMS[p.room].f === f) {
       const el = document.createElement('button'); el.className = 'tag use'; el.dataset.gadget = g; el.setAttribute('aria-haspopup', 'dialog'); el.title = `Alle gegevens van de ${p.name.toLowerCase()}`; labels.append(el);
       tags.push({ el, gadget: g, dodge: true, at: [p.x, FLOOR_Y[f] + p.h, p.d] });
+    }
+    for (const [id, a] of Object.entries(AIRCOS)) if ((entities[id] || (session.live && session.map[id])) && ROOMS[a.room].f === f) {
+      const el = document.createElement('button'); el.className = 'tag use'; el.dataset.airco = id; el.setAttribute('aria-haspopup', 'dialog'); el.title = `Airco ${ROOMS[a.room].name}: bedienen en geschiedenis`; labels.append(el);
+      tags.push({ el, airco: id, mount: a.mount, dodge: true, at: [a.x, FLOOR_Y[f] + a.h, a.d] });
     }
     if (m === 'buiten') {
       const el = document.createElement('button'); el.className = 'tag sun'; el.dataset.solar = ''; el.setAttribute('aria-haspopup', 'dialog'); el.title = 'Grafiek van de zonnepanelen'; labels.append(el);
@@ -368,6 +376,10 @@ export function makeUI(actions) {
       if (t.unit) { const a = entities[`${t.unit}_temperatuur`], e = entities[`${t.unit}_energie`], x = `<b>${UNITS[t.unit].name}</b><span>${[a && `${nl(a.state)}°`, e && `${nl(e.state, 0)} kWh`].filter(Boolean).join(' · ')}</span><i></i>`; if (t.shown !== x) { t.shown = x; t.el.innerHTML = x; } continue; }
       if (t.plug) { const x = hasPlug(t.plug) ? `<b>${PLUGS[t.plug].name}</b><span>${plugText(t.plug)}</span><i></i>` : ''; if (t.shown !== x) { t.shown = x; t.el.innerHTML = x; } continue; }
       if (t.appliance) { const x = has(t.appliance) ? `<b>${APPLIANCES[t.appliance].name}</b><span>${short(t.appliance)}</span><i></i>` : ''; if (t.shown !== x) { t.shown = x; t.el.innerHTML = x; } continue; }
+      if (t.airco) { // gemeten temperatuur en wat hij doet, in de kleur van de stand
+        const e = entities[t.airco], now = e?.attributes.current_temperature, x = `<b>Airco</b><span>${!e ? 'Niet bereikbaar' : `${now == null ? '' : `${nl(now)}°`}<em style="color:${(MODE[busy(e.state, e.attributes.hvac_action)] ?? MODE.off)[1]}">${doing(e)}</em>`}</span><i></i>`;
+        if (t.shown !== x) { t.shown = x; t.el.innerHTML = x; } continue;
+      }
       if (t.gadget) { const x = `<b>${GADGETS[t.gadget].name}</b><span>${brief(t.gadget)}</span><i></i>`; if (t.shown !== x) { t.shown = x; t.el.innerHTML = x; } continue; }
       if (t.cam) { t.el.classList.toggle('ring', !!CAMERAS[t.cam].bell && entities['binary_sensor.deurbel']?.state === 'on'); continue; }
       if (t.lamp && t.stack) { const a = entities[t.lamp], on = isOn(t.lamp), x = a ? `<b>${LAMPS[t.lamp].name}</b><span class="${on ? '' : 'out'}">${a.state === 'unavailable' ? 'Niet bereikbaar' : !on ? 'Uit' : a.attributes.dim === false ? 'Aan' : `Aan · ${Math.round(a.attributes.brightness / 2.55)}%`}</span><i></i>` : ''; if (t.shown !== x) { t.shown = x; t.el.innerHTML = x; } }
@@ -394,7 +406,8 @@ export function makeUI(actions) {
     openSetup: setup.open,
     render, buildLabels, tick() { renderHead(); renderLabels(); }, // ook de resterende tijd bij de apparaten
     setMode(m) { mode = m; ui.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === String(mode)))); },
-    placeLabels(project, front, behindHouse, tall) { // tall: de muur tussen de tweede kinderkamer en de Game Room staat hoog
+    placeLabels(project, front, behindHouse, tall, hung) { // hung: hangt er nu iets zichtbaars aan die muur
+      // tall: de muur tussen de tweede kinderkamer en de Game Room staat hoog
       const nav = ui.querySelector('.floors'), navBottom = innerWidth <= 760 ? nav.offsetTop + nav.offsetHeight : 0;
       const taken = [], leads = [], out = mode === 'buiten', bottom = ui.querySelector('.scenes').getBoundingClientRect().top;
       // Een label hoort bij zijn plek in huis: valt die buiten beeld of achter een balk, dan is het label weg. Het schuift nooit mee langs de rand.
@@ -403,7 +416,7 @@ export function makeUI(actions) {
         const [x, y, inView] = project(...(t.low && front > 0.1 && !(tall && t.dodge) ? t.low : t.at));
         const shown = inView && x >= 0 && x <= innerWidth && y >= navBottom && y <= bottom, loose = t.plug || t.station || t.tesla || t.charger || LAMPS[t.lamp]?.kind === 'garden'; // los van de gevel: te zien zolang het huis er niet voor staat
         // Buitenlampen alleen tonen aan de kant van het huis die je ziet.
-        const ok = shown && !(tall && front > 0.1 && t.lamp && !t.stack && LAMPS[t.lamp].kind === 'hex') && !(out && loose && behindHouse(...t.at)) && (!out || t.solar || loose || (t.at[2] < 0 ? front > -0.1 : front < 0.1));
+        const ok = shown && !(t.mount && !hung(t.mount)) && !(tall && front > 0.1 && t.lamp && !t.stack && LAMPS[t.lamp].kind === 'hex') && !(out && loose && behindHouse(...t.at)) && (!out || t.solar || loose || (t.at[2] < 0 ? front > -0.1 : front < 0.1));
         t.spot = [x, y]; t.el.style.visibility = ok ? 'visible' : 'hidden'; if (!ok) continue;
         const key = `${innerWidth} ${t.shown}`; const round = !t.stack && (t.lamp || t.cam); if (t.size?.[0] !== key) { if (t.stack) { t.el.style.minWidth = ''; t.block.stale = true; } t.size = [key, round ? 34 : t.el.offsetWidth, round ? 34 : t.stack ? t.el.getBoundingClientRect().height : t.el.offsetHeight]; } // alleen meten als de tekst veranderde
         if (!t.dodge) taken.push([x, y, t.size[1], t.size[2]]);
@@ -420,7 +433,7 @@ export function makeUI(actions) {
         if (t.block && t !== t.block.lead) continue;
         let [x, y] = t.spot; const top = t.block?.seen && t.block, sink = top ? (top.tall - t.size[2]) / 2 : 0;
         if (t.dodge && t.el.style.visibility === 'visible') {
-          const w = top ? top.wide : t.size[1], h = top ? top.tall : t.size[2]; y += sink; const free = ([a, b]) => taken.every(([X, Y, W, H]) => Math.abs(x + a - X) >= (w + W) / 2 + 2 || Math.abs(y + b - Y) >= (h + H) / 2 + 2);
+          const w = top ? top.wide : t.size[1], h = top ? top.tall : t.size[2]; y += sink; const free = ([a, b]) => !((t.airco || t.gadget) && y + b - h / 2 < navBottom + 2) && taken.every(([X, Y, W, H]) => Math.abs(x + a - X) >= (w + W) / 2 + 2 || Math.abs(y + b - Y) >= (h + H) / 2 + 2);
           // Bij de huishoudelijke apparaten kruisen de lijntjes elkaar liever niet.
           const open = [t.moved, ...DODGE, ...(t.appliance || t.plug ? FAR : [])].filter((o) => o && free(o)), go = (t.appliance && open.find((o) => !leads.some((l) => crosses(l, [[x, y], [x + o[0], y + o[1]]])))) || (open[0] ?? (top ? ROOMY.find(free) : undefined) ?? DODGE[0]); leads.push([[x, y], [x + go[0], y + go[1]]]);
           t.moved = FAR.includes(go) || (go !== DODGE[0] && free([go[0] * 0.5, go[1] * 0.5])) ? null : go;

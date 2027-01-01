@@ -11,7 +11,9 @@ import { SUMMER } from './season.js';
 import { summerGarden } from './summer.js';
 import { neighbourGarden } from './neighbourgarden.js';
 import { bin } from './bins.js';
+import { heatPump } from './heatpump.js';
 import { cornerGarden, onDock } from './cornergarden.js';
+import { BANK, END, TOP, WATER, groundY } from './bank.js';
 
 // De lader: witte plaat, links recht en rechts naar onderen toe smaller, met naam en groen lampje. Hij kijkt naar de oprit.
 function wallConnector(parent, M, x, d) {
@@ -55,18 +57,20 @@ export function garden(g, next, M, box) {
   };
 
   // --- grond met de sloot erin uitgespaard
-  const D0 = 25.1, D1 = 28.3, shape = new THREE.Shape().absarc(0, 0, 90, 0, Math.PI * 2), hole = new THREE.Path();
+  const D0 = BANK.top, D1 = BANK.land, shape = new THREE.Shape().absarc(0, 0, 90, 0, Math.PI * 2), hole = new THREE.Path();
   hole.moveTo(-70, D0); hole.lineTo(-70, D1); hole.lineTo(70, D1); hole.lineTo(70, D0); shape.holes.push(hole);
   const ground = add(new THREE.ShapeGeometry(shape, 48), M.grass, 0, -0.26, 0); ground.rotation.x = -Math.PI / 2; ground.castShadow = false;
-  for (const [a, b] of [[D0, D0 + 0.8], [D1, D1 - 0.8]]) { // oevers
-    const geo = new THREE.PlaneGeometry(140, Math.hypot(0.8, 0.75)), m = add(geo, M.bank, 0, -0.635, (a + b) / 2);
-    m.rotation.x = -Math.PI / 2 + Math.atan2(0.75, 0.8) * (b > a ? -1 : 1); m.castShadow = false;
+  // Oevers: aan onze kant eerst flauw gras en dan de rietkant, aan de overkant een korte helling. Ze lopen onder water door.
+  const deep = 0.4, over = (TOP - WATER) / (D1 - BANK.far);
+  for (const [mat, a, ya, b, yb] of [[M.grass, D0, TOP, BANK.reed, groundY(BANK.reed)], [M.bank, BANK.reed, groundY(BANK.reed), BANK.wet + deep, groundY(BANK.wet + deep)], [M.bank, BANK.far - deep, WATER - deep * over, D1, TOP]]) {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([-70, ya, -a, 70, ya, -a, 70, yb, -b, -70, yb, -b], 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute([-70, a, 70, a, 70, b, -70, b], 2));
+    geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeVertexNormals(); const m = add(geo, mat, 0, 0, 0); m.castShadow = false; m.name = 'oever';
   }
-  plane(M.water, -70, D0 + 0.5, 70, D1 - 0.5, -0.85);
+  plane(M.water, -70, BANK.wet, 70, BANK.far, WATER);
   plane(M.field, -80, D1, 80, 37, -0.25); plane(M.straw, -80, 37, 80, 38.3, -0.24); plane(M.field, -78, 38.3, 78, 45, -0.25); plane(M.soil, -76, 45, 76, 80, -0.25);
   many(new THREE.IcosahedronGeometry(1.3, 1), M.canopy, 60, (o, i) => { o.position.set(-66 + i * 2.2 + rnd(), 1.4, -74 - rnd() * 2); o.scale.set(1, 1.3 + rnd() * 0.6, 1); }, g, false);
-  many(new THREE.ConeGeometry(0.06, 0.9, 4), M.reed, SUMMER ? 1100 : 420, (o) => { o.position.set(-9 + rnd() * 26, 0.02, -24.75 - rnd() * 0.75); o.rotation.set(rnd() * 0.4 - 0.2, rnd() * 3, rnd() * 0.5 - 0.25); o.scale.set(1, (0.5 + rnd() * 0.8) * (SUMMER ? 1.7 : 1), 1); if (onDock(o.position.x, -o.position.z)) o.scale.setScalar(0); });
-  many(new THREE.CylinderGeometry(0.008, 0.012, 1.7, 4), M.reed, 90, (o) => { o.position.set(-8 + rnd() * 24, 0.45, -25 - rnd() * 0.7); o.rotation.z = rnd() * 0.24 - 0.12; o.scale.y = 0.7 + rnd() * 0.4; if (onDock(o.position.x, -o.position.z)) o.scale.setScalar(0); });
+  many(new THREE.ConeGeometry(0.06, 0.9, 4), M.reed, SUMMER ? 1100 : 420, (o) => { o.position.set(-9 + rnd() * 26, 0, -BANK.reed - rnd() * 2.05); o.position.y = groundY(-o.position.z) + 0.4; o.rotation.set(rnd() * 0.4 - 0.2, rnd() * 3, rnd() * 0.5 - 0.25); o.scale.set(1, (0.5 + rnd() * 0.8) * (SUMMER ? 1.7 : 1), 1); if (onDock(o.position.x, -o.position.z)) o.scale.setScalar(0); });
+  many(new THREE.CylinderGeometry(0.008, 0.012, 1.7, 4), M.reed, 90, (o) => { o.position.set(-8 + rnd() * 24, 0, -BANK.reed - 0.3 - rnd() * 1.7); o.position.y = groundY(-o.position.z) + 0.8; o.rotation.z = rnd() * 0.24 - 0.12; o.scale.y = 0.7 + rnd() * 0.4; if (onDock(o.position.x, -o.position.z)) o.scale.setScalar(0); });
 
   // Een gesnoeid blok groen; reeksen daarvan vormen een heg.
   const bush = (x, d, w, h, deep, mat, to = g, y = -0.24) => {
@@ -97,7 +101,8 @@ export function garden(g, next, M, box) {
   winter(-0.4, -4.4, 1.45, -4.4, 0.95); winter(2.75, -4.4, 9.7, -4.4, 0.95); winter(10.9, -4.4, 11.6, -4.4, 0.95); winter(-6, -4.4, -1.7, -4.4, 0.95); winter(-7.2, -6.95, 5.1, -6.95, 0.8);
   for (const k of [-1, 1]) many(new THREE.BoxGeometry(0.02, 1.15, 0.012), M.concrete, 5, (o, i) => { o.position.set(2.42 + i * 0.1, 0.75, 0.42 + k * 0.006); o.rotation.z = k * 0.42; });
   shrub(2.62, -0.52, 0.55, 1.25, 0.25, M.dry, -0.1); shrub(2.62, -0.65, 1.0, 0.42, 0.5, M.silver, -0.12);
-  ['rest', 'gft', 'pmd'].forEach((kind, i) => bin(g, M, kind, 5.15, -0.12, -0.85 - i * 0.68, -Math.PI / 2)); // containers
+  ['rest', 'gft', 'pmd'].forEach((kind, i) => bin(g, M, kind, 5.15, -0.12, -2.36 - i * 0.68, -Math.PI / 2)); // containers
+  heatPump(g, M, box, 4.975, -0.72, -0.12); // Quatt in een grindbak, tussen het raam en de hoek
   // Laadpaal: houten paal met de witte lader van Tesla; het groene lampje brandt als er geladen wordt.
   const { x: cx, d: cd } = CHARGER, { led, handle } = wallConnector(g, M, cx, cd);
   box(g, M.playWood, 0.12, 1.12, 0.12, cx, -0.14, cd);
@@ -129,20 +134,20 @@ export function garden(g, next, M, box) {
 
   // --- achtertuin: terras, afvoergoot, pad, kunstgras en achterterras
   const L = -0.15, R = 5.85;
-  pave(M.flag, -0.1, 10.88, 5.8, 14.0); pave(M.flag, 2.3, 14.0, 3.5, 18.7); pave(M.flag, 2.2, 18.7, 5.8, 22.6); pave(M.flag, -6, 22.05, 2.2, 23.0);
+  pave(M.flag, -0.1, 10.88, 5.8, 14.0); pave(M.flag, 2.3, 14.0, 3.5, 18.7); pave(M.flag, 2.2, 18.7, 5.8, END); pave(M.flag, -6, 22.05, 2.2, END);
   for (const [a, b] of [[0.4, 2.3], [3.5, 5.75]]) box(g, M.concrete, b - a, 0.02, 0.1, (a + b) / 2, -0.125, 14.05);
   pave(M.turf, 0.45, 14.1, 2.3, 18.6, -0.105); pave(M.turf, 3.5, 14.1, 5.1, 18.7, -0.105);
   pave(M.earth, -0.1, 14.0, 0.45, 18.6, -0.13); pave(M.earth, 5.1, 14.1, 5.8, 18.7, -0.13);
-  for (let i = 0; i < 4; i++) box(g, M.flag, 0.95, 0.05, 0.36, 3.2, -0.25, 22.95 + i * 0.42, 0.06);
+  for (let i = 0; i < 4; i++) { const d = END + 0.35 + i * 0.52; box(g, M.flag, 0.95, 0.07, 0.38, 3.2, groundY(d) - 0.03, d, 0.06); } // trede voor trede de helling af
 
   // Schutting: houten schermen tussen betonpalen; langs het achterterras is hij laag.
   const fence = (x, d0, d1, h, n) => { const s = (d1 - d0) / n; for (let i = 0; i <= n; i++) box(g, M.concrete, 0.1, h + 0.1, 0.1, x, -0.24, d0 + i * s); for (let i = 0; i < n; i++) box(g, M.planksUp, 0.05, h, s - 0.1, x, -0.2, d0 + (i + 0.5) * s); };
-  fence(L, 11.0, 18.55, 1.85, 4); fence(R, 11.0, 18.7, 1.85, 4); fence(R, 18.8, 23.2, 0.95, 2);
+  fence(L, 11.0, 18.55, 1.85, 4); fence(R, 11.0, 18.7, 1.85, 4); fence(R, 18.8, END, 0.95, 2);
   // Klimop op twee schermen.
   for (const d of [13.4, 17.6]) many(new THREE.TetrahedronGeometry(0.085), M.ivy, 420, (o) => { o.position.set(R - 0.13 - rnd() * 0.1, -0.15 + rnd() * 1.95, -d + rnd() * 1.1 - 0.55); o.rotation.set(rnd() * 6, rnd() * 6, 0); o.scale.setScalar(0.7 + rnd() * 0.8); });
   // Laag hekje langs de sloot.
-  many(new THREE.BoxGeometry(0.07, 0.75, 0.02), M.planksUp, 34, (o, i) => { o.position.set(1.0 + i * 0.145, 0.12, -24.5); o.rotation.z = (rnd() - 0.5) * 0.08; });
-  for (const y of [0, 0.32]) box(g, M.planksUp, 4.9, 0.05, 0.03, 3.4, y, 24.53);
+  many(new THREE.BoxGeometry(0.07, 0.75, 0.02), M.planksUp, 34, (o, i) => { o.position.set(1.0 + i * 0.145, groundY(25.75) + 0.38, -25.75); o.rotation.z = (rnd() - 0.5) * 0.08; });
+  for (const y of [0.26, 0.58]) box(g, M.planksUp, 4.9, 0.05, 0.03, 3.4, groundY(25.75) + y, 25.78);
 
   // Schuur van verweerd hout met grijsblauwe deur en lantaarn.
   const sx = 0.4, sd = 20.35;
@@ -164,13 +169,17 @@ export function garden(g, next, M, box) {
   const pot = (x, d, r, h, mat, plant, ph) => { add(new THREE.CylinderGeometry(r, r * 0.82, h, 20), mat, x, y0 + h / 2, d); if (plant) shrub(x, d, r * 2.3, ph, r * 2.3, plant, y0 + h - 0.05); };
   if (SUMMER) summerGarden(g, M, { many, shrub }); else {
   pot(2.15, 13.75, 0.19, 0.45, M.navy, M.dry, 0.42); pot(3.65, 13.75, 0.19, 0.45, M.navy, M.dry, 0.42);
-  pot(3.75, 18.65, 0.17, 0.32, M.cream, M.leaf, 0.55); pot(2.5, 20.5, 0.16, 0.28, M.cream, null); pot(2.45, 21.0, 0.12, 0.2, M.terra, null); pot(3.2, 22.45, 0.3, 0.4, M.navy, M.dry, 0.35); pot(3.95, 22.75, 0.3, 0.4, M.navy, M.dry, 0.35);
-  for (const [x, d, w, h, deep, mat] of [[0.2, 17.6, 0.75, 1.75, 1.3, M.silver], [0.15, 16.1, 0.55, 0.9, 1, M.silver], [0.1, 14.9, 0.45, 0.8, 0.9, M.dry], [5.5, 16.6, 0.6, 0.55, 0.9, M.ivy], [5.5, 15.6, 0.6, 0.45, 0.9, M.dry], [5.45, 14.7, 0.6, 0.4, 0.8, M.silver], [5.45, 18.2, 0.6, 0.4, 0.7, M.ivy], [1.9, 24.0, 1.15, 1.75, 1.05, M.conifer], [2.7, 23.5, 0.7, 0.75, 0.6, M.ivy]]) shrub(x, d, w, h, deep, mat);
+  pot(3.75, 18.65, 0.17, 0.32, M.cream, M.leaf, 0.55); pot(2.5, 20.5, 0.16, 0.28, M.cream, null); pot(2.45, 21.0, 0.12, 0.2, M.terra, null); pot(3.95, 22.9, 0.3, 0.4, M.navy, M.dry, 0.35); pot(4.7, 23.0, 0.3, 0.4, M.navy, M.dry, 0.35);
+  for (const [x, d, w, h, deep, mat] of [[0.2, 17.6, 0.75, 1.75, 1.3, M.silver], [0.15, 16.1, 0.55, 0.9, 1, M.silver], [0.1, 14.9, 0.45, 0.8, 0.9, M.dry], [5.5, 16.6, 0.6, 0.55, 0.9, M.ivy], [5.5, 15.6, 0.6, 0.45, 0.9, M.dry], [5.45, 14.7, 0.6, 0.4, 0.8, M.silver], [5.45, 18.2, 0.6, 0.4, 0.7, M.ivy], [1.9, 24.35, 1.15, 1.75, 1.05, M.conifer], [2.35, 25.1, 0.7, 0.75, 0.6, M.ivy]]) shrub(x, d, w, h, deep, mat);
   }
 
   // De paal van de pergola waar de lichtslinger aan hangt, staat er altijd.
   box(g, M.pergola, 0.13, 2.5, 0.13, 6.2, -0.2, 19.2);
   const fences = { left: { x: L, d0: 11.0, s: 7.55 / 4, n: 4, top: 1.65 }, right: { x: R, d0: 11.0, s: 7.7 / 4, n: 4, top: 1.65 } }, string = garland(g, M, fences), spots = gardenSpots(g, M, fences);
+
+  // Meer riet over de hele lengte van de sloot, alleen in de stand Buiten. Eigen vaste toevalsreeks: rnd() is van de planten in de tuin.
+  { let seed = 77123; const own = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    many(new THREE.ConeGeometry(0.05, 1, 4, 1, true).translate(0, 0.45, 0), M.reed, 2600, (o) => { const x = -36 + own() * 76, d = BANK.reed + 0.1 + own() * 2; o.position.set(x, groundY(d), -d); o.rotation.set(own() * 0.4 - 0.2, own() * 3, own() * 0.5 - 0.25); o.scale.set(1, (0.45 + own() * 0.8) * (SUMMER ? 1.5 : 1), 1); if (onDock(x, d)) o.scale.setScalar(0); }, next, false); }
 
   // --- tuinen van de buren, allebei naar foto's: rechts en links op de hoek
   neighbourGarden(next, M, box, { add, many, pave });

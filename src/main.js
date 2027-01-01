@@ -4,7 +4,7 @@ import { buildHouse } from './house.js';
 import { FLOOR_Y, W, ROOMS, DOORS } from './plan.js';
 import { HouseControls } from './controls.js';
 import { sunAt, makeSky, makeRain } from './sky.js';
-import { entities, isOn, subscribe, charger, chargingCar, linkOf } from './store.js';
+import { entities, isOn, subscribe, charger, chargingCar, linkOf, unplugged } from './store.js';
 import { makeDownlights } from './downlights.js';
 import { makeUI } from './ui.js';
 import { start } from './ha.js';
@@ -183,6 +183,9 @@ function updateLights() {
     mat.emissiveIntensity = out ? v * (1.15 - daylight * 0.8) : 0;
     mat.opacity = out ? 0.92 : 0.35;
   }
+  let moved = false; // kerstbomen en trapslinger: weg als hun stekker offline is
+  for (const [id, g] of Object.entries(house.mounts.festive)) { const show = !unplugged(id); if (g.visible === show) continue; g.visible = show; if (house.lamps[id]) house.lamps[id].group.visible = show; moved = true; }
+  if (moved) for (const l of [sun, down.light, ...pool]) l.shadow.needsUpdate = true;
   house.charger.led.emissiveIntensity = charger()?.busy ? 1.6 : 0; house.charger.handle.visible = !charger()?.busy;
   house.charger.night(1 - THREE.MathUtils.smoothstep(daylight, 0.3, 0.8)); // buurt- en kerstverlichting gaat aan in de schemering
   house.charger.string(isOn('light.achtertuin'), daylight); // de lichtslinger gaat mee met de buitenlampen achter
@@ -303,7 +306,7 @@ function frame(t) {
   ui.placeLabels((x, y, d) => {
     v.set(x - W / 2, y, 5 - d).project(camera);
     return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z < 1];
-  }, Math.cos(controls.now.theta), behindHouse, shared.h > 1.9);
+  }, Math.cos(controls.now.theta), behindHouse, shared.h > 1.9, (wall) => house.mounts[wall].visible);
 }
 
 ui.render();

@@ -3,10 +3,11 @@
 import * as THREE from 'three';
 import { SUMMER } from './season.js';
 import { bin } from './bins.js';
+import { groundY } from './bank.js';
 
 const TAU = Math.PI * 2, Y = -0.12, G = -0.25;
 
-export const onDock = (x, d) => x > -3.1 && x < -0.1 && d > 24.05 && d < 25.8; // hier groeit geen riet
+export const onDock = (x, d) => x > -3.1 && x < -0.1 && d > 26.05 && d < 28.3; // hier groeit geen riet
 
 export function cornerGarden(next, M, box, { add, many, pave }) {
   let seed = 4625; const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -33,7 +34,7 @@ export function cornerGarden(next, M, box, { add, many, pave }) {
   for (const [d, w, h] of [[21.05, 0.3, 1.78], [21.5, 0.24, 1.8], [21.76, 0.24, 1.76]]) box(g, post, 0.07, h, w, -5.92, G, d); // eiken planken voor de beukenhaag
 
   // --- donkere tegels langs de schuur, en treden naar de vlonder
-  pave(M.darkTile, -3.05, 18.75, -1.4, 22.05, Y, g); for (let i = 0; i < 3; i++) box(g, slab, 1.0, 0.05, 0.32, -2.75, -0.24 + 0.05 * (2 - i), 23.24 + i * 0.36);
+  pave(M.darkTile, -3.05, 18.75, -1.4, 22.05, Y, g); for (let i = 0; i < 6; i++) { const d = 23.72 + i * 0.44; box(g, slab, 1.0, 0.08, 0.32, -2.6, groundY(d) - 0.04, d); }
 
   // --- schuurdeur met matglas en stopcontacten, klinkerpad langs de schutting
   box(g, M.shedDoor, 0.05, 2.15, 0.94, -1.42, -0.15, 19.6); box(g, frost, 0.02, 1.2, 0.62, -1.45, 0.7, 19.6); for (let i = 0; i < 4; i++) box(g, white, 0.012, 0.012, 0.7, -1.447, 0.02 + i * 0.13, 19.6); box(g, M.metal, 0.06, 0.03, 0.13, -1.47, 0.85, 19.22); for (const s of [0, 0.09, 0.18]) box(g, white, 0.03, 0.08, 0.08, -1.42, 0.45, 18.92 - s * 0.9);
@@ -46,13 +47,13 @@ export function cornerGarden(next, M, box, { add, many, pave }) {
 
   // --- siergras: losse halmen die uit een pol waaieren
   const tuft = (list, mat, per, h) => many(new THREE.CylinderGeometry(0.002, 0.009, 1, 3, 1, true).translate(0, 0.5, 0), mat, list.length * per, (o, i) => {
-    const [x, d, s] = list[Math.floor(i / per)], a = rand() * TAU, r = Math.sqrt(rand()) * 0.16; o.position.set(x + Math.cos(a) * r, G, -d + Math.sin(a) * r); o.rotation.set(0, -a, -(0.08 + rand() * 0.6), 'YXZ'); o.scale.set(1.3, h * s * (0.6 + rand() * 0.6), 1.3);
+    const [x, d, s] = list[Math.floor(i / per)], a = rand() * TAU, r = Math.sqrt(rand()) * 0.16; o.position.set(x + Math.cos(a) * r, groundY(d), -d + Math.sin(a) * r); o.rotation.set(0, -a, -(0.08 + rand() * 0.6), 'YXZ'); o.scale.set(1.3, h * s * (0.6 + rand() * 0.6), 1.3);
   }, g);
   const border = Array.from({ length: 26 }, (_, i) => [-5.65 + (rand() - 0.5) * 0.35, 13.6 + i * 0.265, 0.85 + rand() * 0.4]); tuft(border, M.straw, 46, 0.62);
-  const free = (x, d) => !(x > -3.4 && x < -2.15 && d < 24.2) && !(x > -3.25 && x < 0.0 && d > 23.95), spots = [];
-  for (let x = -5.9; x < 0.75; x += 0.3) for (let d = 23.2; d < 25.2; d += 0.3) { const a = x + (rand() - 0.5) * 0.2, b = d + (rand() - 0.5) * 0.2; if (free(a, b)) spots.push([a, b, 0.75 + rand() * 0.5]); }
-  tuft(spots.filter((s) => s[1] < 24.35), blade, 38, 0.6); tuft(spots.filter((s) => s[1] >= 24.35), dry, 38, 0.55);
-  many(new THREE.CylinderGeometry(0.005, 0.014, 1, 4).translate(0, 0.5, 0), dogwood, 190, (o) => { o.position.set(-9.6 + rand() * 2.9, G, -(23.7 + rand() * 1.2)); o.rotation.set(rand() * 0.6 - 0.3, 0, rand() * 0.6 - 0.3); o.scale.y = 0.7 + rand() * 0.6; }, g); // rode kornoelje achter de klimop
+  const free = (x, d) => !(x > -3.4 && x < -2.15 && d < 26.4) && !(x > -3.25 && x < 0.0 && d > 26.0), spots = [];
+  for (let x = -5.9; x < 0.75; x += 0.3) for (let d = 23.75; d < 26.1; d += 0.3) { const a = x + (rand() - 0.5) * 0.2, b = d + (rand() - 0.5) * 0.2; if (free(a, b)) spots.push([a, b, 0.75 + rand() * 0.5]); }
+  tuft(spots.filter((s) => s[1] < 25), blade, 38, 0.6); tuft(spots.filter((s) => s[1] >= 25), dry, 38, 0.55);
+  many(new THREE.CylinderGeometry(0.005, 0.014, 1, 4).translate(0, 0.5, 0), dogwood, 190, (o) => { o.position.set(-9.6 + rand() * 2.9, 0, -(24.6 + rand() * 1.2)); o.position.y = groundY(-o.position.z); o.rotation.set(rand() * 0.6 - 0.3, 0, rand() * 0.6 - 0.3); o.scale.y = 0.7 + rand() * 0.6; }, g); // rode kornoelje achter de klimop
 
   // --- leibomen: stam met twee steunpalen en takken in een plat raster
   for (const d of [15.4, 18.3]) {
@@ -68,12 +69,12 @@ export function cornerGarden(next, M, box, { add, many, pave }) {
   ['gft', 'pmd', 'rest'].forEach((kind, i) => bin(g, M, kind, 0.4 - i * 0.65, Y, W + 0.5, Math.PI));
 
   // --- vlonder aan het water en de palenrij tussen hun tuin en de onze
-  box(g, deckDark, 2.86, 0.1, 1.6, -1.6, -0.3, 24.95); for (const x of [-2.9, -1.6, -0.3]) box(g, M.playWood, 0.1, 0.8, 0.1, x, -1.05, 25.65); for (let i = 0; i < 20; i++) box(g, i % 2 ? deck : deckDark, 0.132, 0.03, 1.64, -2.96 + i * 0.143, -0.2, 24.95);
-  for (let i = 0; i < 10; i++) { const h = 1.18 - i * 0.045, m = add(new THREE.CylinderGeometry(0.075, 0.08, h, 12), post, 0.93, G + h / 2, 23.2 + i * 0.215, g); m.rotation.set((rand() - 0.5) * 0.06, rand() * 3, (rand() - 0.5) * 0.06); }
-  for (const x of [0.55, 0.2]) box(g, M.concrete, 0.3, 0.05, 0.3, x, -0.2, 23.2);
+  box(g, deckDark, 2.86, 0.1, 1.9, -1.6, -0.46, 27.15); for (const x of [-2.9, -1.6, -0.3]) for (const d of [26.4, 28.0]) box(g, M.playWood, 0.1, 0.7, 0.1, x, -1.1, d); for (let i = 0; i < 20; i++) box(g, i % 2 ? deck : deckDark, 0.132, 0.03, 1.94, -2.96 + i * 0.143, -0.36, 27.15);
+  for (let i = 0; i < 10; i++) { const h = 1.18 - i * 0.045, m = add(new THREE.CylinderGeometry(0.075, 0.08, h, 12), post, 0.93, groundY(23.6 + i * 0.215) + h / 2, 23.6 + i * 0.215, g); m.rotation.set((rand() - 0.5) * 0.06, rand() * 3, (rand() - 0.5) * 0.06); }
+  for (const x of [0.55, 0.2]) box(g, M.concrete, 0.3, 0.05, 0.3, x, -0.27, 23.75);
 
   // --- zwart gaashek dat naar de sloot afloopt
-  const line = [[24.15, 0.75], [25.0, 0.55], [25.75, 0.3]]; line.forEach(([d, y]) => box(g, M.black, 0.05, y + 0.95, 0.05, -6.25, -0.9, d)); for (let i = 1; i < 3; i++) rod(M.black, v(-6.25, line[i - 1][1], line[i - 1][0]), v(-6.25, line[i][1], line[i][0]), 0.02);
+  const line = [[24.15, 0.75], [26.0, 0.53], [27.9, 0.12]]; line.forEach(([d, y]) => box(g, M.black, 0.05, y + 0.95, 0.05, -6.25, -0.9, d)); for (let i = 1; i < 3; i++) rod(M.black, v(-6.25, line[i - 1][1], line[i - 1][0]), v(-6.25, line[i][1], line[i][0]), 0.02);
   { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'); c.strokeStyle = '#fff'; c.lineWidth = 5; c.beginPath(); for (const [a, b, e, f] of [[0, 0, 64, 64], [64, 0, 0, 64]]) { c.moveTo(a, b); c.lineTo(e, f); } c.stroke(); const map = new THREE.CanvasTexture(cv); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 4;
     const pos = [], uv = [], put = (d, y) => { pos.push(-6.25, y, -d); uv.push(d * 14, y * 14); }; for (let i = 1; i < 3; i++) { const [[a, ya], [b, yb]] = [line[i - 1], line[i]]; put(a, ya - 0.95); put(b, yb - 0.95); put(b, yb); put(a, ya - 0.95); put(b, yb); put(a, ya); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals(); const mesh = new THREE.Mesh(geo, flat('#1b1c1e', 1, { alphaMap: map, transparent: true, depthWrite: false, side: THREE.DoubleSide })); mesh.name = 'gaas'; g.add(mesh); }

@@ -67,7 +67,7 @@ export function makeBats(areas = SWARMS) {
 }
 
 // ---------------------------------------------------------------- pinguïn
-const FLOE = [-7.4, -26.85], WATER = -0.85, LOOP = 44, SIZE = 1.3; // ijsschots (x, z) en de duur van één rondje in seconden
+const FLOE = [-7.4, -29.45], WATER = -0.85, LOOP = 44, SIZE = 1.3; // ijsschots (x, z) en de duur van één rondje in seconden
 
 function penguinModel() {
   const o = new THREE.Group(), black = new THREE.Color('#20242c'), white = new THREE.Color('#f4f3ee'), gold = new THREE.Color('#f2b134'), mix = new THREE.Color();

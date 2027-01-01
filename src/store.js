@@ -37,7 +37,8 @@ add('sensor.tesla_accu', 64);
 add('sensor.cupra_accu', 48);
 add('sensor.stekker_gamepc', 212); add('sensor.stekker_printer', 96); add('sensor.stekker_printer_energie', 58.3); add('sensor.stekker_droger', 1.4); add('sensor.stekker_ventilator', 38); add('sensor.stekker_server', 9.5); add('sensor.stekker_server_energie', 74.5); add('sensor.server_temperatuur', 25.9); add('sensor.server_vocht', 45);
 add('sensor.stekker_compressor', 0); add('sensor.stekker_compressor_energie', 1.2); add('sensor.stekker_filterpomp', 124); add('sensor.stekker_filterpomp_energie', 41.8); add('sensor.stekker_warmtepomp', 860); add('sensor.stekker_warmtepomp_energie', 96.4); add('sensor.stekker_fietsladers', 142); add('sensor.stekker_fietsladers_energie', 12.6); add('switch.stekker_fietsladers', 'on');
-for (const [k, w, kwh] of [['voeten', 0, 18.4], ['vloerpomp', 34, 9.7], ['slinger', 6.2, 1.9]]) if (PLUGS[`sensor.stekker_${k}`]) { add(`sensor.stekker_${k}`, w); add(`sensor.stekker_${k}_energie`, kwh); }
+for (const [k, w, kwh] of [['voeten', 0, 18.4], ['vloerpomp', 34, 9.7], ['slinger', 6.2, 1.9]]) if (PLUGS[`sensor.stekker_${k}`]) { add(`sensor.stekker_${k}`, w, k === 'voeten' ? { on: 62 } : {}); add(`sensor.stekker_${k}_energie`, kwh); }
+add('switch.stekker_voeten', 'off');
 add('sensor.stekker_gamepc_energie', 214.6); add('sensor.stekker_droger_energie', 21.3); add('sensor.stekker_ventilator_energie', 131.2);
 for (const [k, w, kwh] of [['kerstboom', 23, 61.8], ['kerstboom_slaapkamer2', 4.2, 11.6], ['kerstboom_zolderkamer', 7.5, 20.3]]) if (LAMPS[`light.${k}`]) { add(`sensor.stekker_${k}`, w, { on: w }); add(`sensor.stekker_${k}_energie`, kwh); } // stekker van een kerstboom
 add('sensor.buitenunit_links_temperatuur', 6.5); add('sensor.buitenunit_links_energie', 842.6); add('sensor.buitenunit_rechts_temperatuur', 6); add('sensor.buitenunit_rechts_energie', 517.3);
@@ -175,6 +176,12 @@ export function wattOf(id) { // vermogen in watt, null als de stekker niets meld
   if (!session.live) return entities[id]?.state ?? null;
   const s = session.raw[id], n = Number(s?.state); return !s || s.state === '' || !Number.isFinite(n) ? null : n * (KW[s.attributes.unit_of_measurement] ?? 1e-3) * 1000;
 }
+// Kerstbomen en de trapslinger: is hun stekker offline, dan zijn ze opgeruimd en verdwijnen ze uit het huis. Niet gekoppeld telt niet als offline.
+export const FESTIVE = [...Object.keys(LAMPS).filter((id) => ['tree', 'string'].includes(LAMPS[id].kind)), 'sensor.stekker_slinger'].filter((id) => LAMPS[id] || PLUGS[id]);
+export function unplugged(slot) {
+  if (!session.live || !Object.keys(session.raw).length) return false; // nog niets ontvangen
+  const id = linkOf(slot) ?? linkOf(PLUGS[slot]?.total ?? ''); return !!id && silent(id);
+}
 const hold = {}; // plekken die je net bedient: even niet overschrijven met tussenstanden uit HA
 let shape = null, again;
 export function rebuild() {
@@ -191,6 +198,7 @@ export function rebuild() {
     const s = session.raw[linkOf(id)]; if (!s) continue; if (hold[id] > now && entities[id]) { wait = Math.max(wait, hold[id] - now); continue; }
     entities[id] = { state: s.state, attributes: {} };
   }
+  for (const id of FESTIVE) if (unplugged(id)) { delete entities[id]; delete entities[PLUGS[id]?.total]; }
   // Geen losse meter in de kamer, of geeft die niets door? Dan de meting van de thermostaat of airco.
   for (const room of Object.keys(ROOMS)) for (const src of [`climate.${room}`, `climate.airco_${room}`]) {
     const a = entities[src]?.attributes; if (!a) continue;
@@ -259,7 +267,7 @@ export function call(service, id, data = {}) {
   for (const i of Array.isArray(id) ? id : [id]) {
     if (!entities[i]) continue;
     const s = service === 'toggle' ? (entities[i].state === 'off' || entities[i].state === 'unavailable' ? 'turn_on' : 'turn_off') : service;
-    if (session.live) remote(s, i, data); else { local(s, i, data); const w = entities[`sensor.stekker_${i.slice(6)}`]; if (w?.attributes.on) w.state = isOn(i) ? w.attributes.on : 0; }
+    if (session.live) remote(s, i, data); else { local(s, i, data); const w = entities[`sensor.stekker_${i.replace(/^(light\.|switch\.stekker_)/, '')}`]; if (w?.attributes.on) w.state = isOn(i) ? w.attributes.on : 0; }
   }
   notify();
 }

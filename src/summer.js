@@ -97,7 +97,7 @@ export function summerGarden(g, M, { many, shrub }) {
     if (std) { rod(g, M.bark, [x, 0.25, -d], [x, 0.95, -d], 0.014); shrub(x, d, 0.55, 0.42, 0.55, leaf.fresh, 0.8); flowers(x, d, 0.58, 0.44, 0.58, bloom.white, 190, 0.8, 0.026, -0.4); }
   }
   for (const [x, r, h, d, mat] of [[2.5, 0.16, 0.28, 20.5, M.cream], [2.45, 0.12, 0.2, 21.0, M.terra]]) tub(x, d, r, h, mat);
-  for (const [x, d, w, h, deep, mat] of [[1.9, 24.0, 1.15, 1.75, 1.05, M.conifer], [2.7, 23.5, 0.7, 0.75, 0.6, leaf.fresh]]) shrub(x, d, w, h, deep, mat);
+  for (const [x, d, w, h, deep, mat] of [[1.9, 24.35, 1.15, 1.75, 1.05, M.conifer], [2.35, 25.1, 0.7, 0.75, 0.6, leaf.fresh]]) shrub(x, d, w, h, deep, mat);
 
   // Aan de wand van de schuur: hangmand met bloemen en de tuinslang op een haspel.
   rod(g, M.black, [1.72, 1.92, -18.63], [1.72, 1.92, -18.42], 0.01); for (const s of [-0.12, 0.12]) rod(g, M.black, [1.72, 1.92, -18.42], [1.72 + s, 1.42, -18.42], 0.004);
